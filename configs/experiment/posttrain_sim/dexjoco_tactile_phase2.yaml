@@ -1,0 +1,64 @@
+# @package _global_
+# DexJoCo visuotactile (video_action_tactile) fine-tuning of TouchWAM with DJ-TFA-2.0 palmar arrays.
+defaults:
+  - /touchwam/posttrain
+  - override /dataloader: posttrain_dexjoco_phase2
+  - _self_
+
+dataloader:
+  expected_modalities: [video_action_tactile]
+  tactile_root: ${oc.env:DEXJOCO_TACTILE_ROOT,./data/dexjoco_tactile}
+  tactile_representation: contact3
+  tactile_sensor_name: dexjoco_djtfa2
+  tactile_encoder_name: DexJoCoPad
+  tactile_require_succeed: false
+
+training:
+  finetune_ckpt_path: ${oc.env:TOUCHWAM_PRETRAIN_CKPT,./checkpoints/pretrain}
+  initialize_touch_sensor: true
+  batch_size: 48
+  gradient_accumulation_steps: 1
+  dataset_num_workers: 10
+  dataloader_prefetch_factor: 4
+  video_decode_threads: 1
+  gradient_checkpointing_layers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  learning_rate: 5.0e-05
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  lr_min_ratio: 0.01
+  num_epochs: null
+  max_steps: 15000
+  save_steps: 15000
+  save_at_steps: [5000, 8000, 10000, 12000]
+  save_full_states_for_resume: false
+  keep_last_k_ckpts: -1
+  keep_last_k_full_states: 1
+  log_flush_every: 2
+  step_timing:
+    record_steps: 200
+  video_encode_first: true
+  action_block_fusion: true
+  rope_impl: fp32
+  pinned_input_h2d: true
+  tactile_fast_path:
+    input_validation_steps: 20
+    pinned_tactile_h2d: true
+
+model:
+  architecture:
+    tactile:
+      sensor_names: [sharpa_real, bench2dex_sim, freetacman, motiontrans, rdp, rdp_bimanual, rh20t_franka, rh20t_ati, rh20t_uskin, unit, unit_bimanual, vla_touch, vitamin, visuotactile_dwheel, visuotactile_qingloong, exumi, normalized_pressure, touchscale_glove, HumanTouchGlove, WujiHand2, dexjoco_djtfa2]
+      observation_encoder:
+        root: ${oc.env:TOUCHWAM_TACTILE_ENCODER_ROOT,./models/touchwam-tactile-encoder}
+        # Compute DexJoCo-specific latent statistics via scripts/tactile_encoder/latent_statistics.py
+        # once your DexJoCo tactile sidecar is prepared, then point DEXJOCO_TACTILE_STATS_FILE at it
+        # (and override sha256 if regenerated).
+        statistics:
+          file: ${oc.env:DEXJOCO_TACTILE_STATS_FILE,latent_statistics_dexjoco.safetensors}
+          sha256: "b6543d3ebb41b75c1cddc7fd47661ab66916ea49e1c68390906561b348f8f80e"
+        sensors:
+          - {name: SharpaWave, kind: image, input_representation: deform}
+          - {name: TouchScaleForce, kind: matrix, input_shape: [16, 10], sensor: TouchScaleGlove}
+          - {name: HumanTouchGlove, kind: matrix, input_shape: [16, 16]}
+          - {name: WujiHand2, kind: points, measured: [true, true, true, false, false, false]}
+          - {name: DexJoCoPad, kind: matrix, input_shape: [10, 14], sensor: XelaUSkin}

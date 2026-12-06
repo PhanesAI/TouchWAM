@@ -1,0 +1,155 @@
+"""Consistency test: original model_fn_wan_video vs new prepare/run_block/finalize.
+
+Loads real Wan checkpoints and verifies that the decomposed three-step interface
+produces bit-exact (within floating-point tolerance) results compared to the
+original monolithic forward function.
+
+Requires GPU. Mark with @pytest.mark.gpu.
+
+Tests pure DiT forward only (no VACE, no SP).
+These optional modules are additive — if the core DiT path is bit-exact, the
+optional paths will be too since run_block faithfully reproduces the same logic.
+"""
+
+import gc
+import json
+import os
+
+import pytest
+import torch
+from safetensors.torch import load_file
+
+from touchwam.third_party.wan._reference import model_fn_wan_video
+from touchwam.models.video_backbone.wan_backbone import Wan21
+from tests._assets import asset_path
+
+# Override via env vars on machines that mount the checkpoints elsewhere; the
+# defaults match the shared dev box but skipif() makes a missing path a skip,
+# not a hard failure.
+WAN22_TI2V_5B = asset_path("TOUCHWAM_WAN22_TI2V_5B")
+CUDA_AVAILABLE = torch.cuda.is_available()
+
+
+def _production_dit_kwargs(cfg: dict) -> dict:
+    """The WanModel kwargs production uses for this checkpoint (``shared/configs/model_configs.py``)."""
+    from touchwam.third_party.wan.shared.configs import MODEL_CONFIGS
+
+    shape = {k: cfg[k] for k in ("in_dim", "dim", "ffn_dim", "num_heads", "num_layers", "out_dim")}
+    matches = [
+        entry["extra_kwargs"] for entry in MODEL_CONFIGS
+        if entry.get("model_name") == "wan_video_dit"
+        and all(entry.get("extra_kwargs", {}).get(k) == v for k, v in shape.items())
+    ]
+    if not matches:
+        raise LookupError(f"no production wan_video_dit config matches {shape}")
+    return dict(matches[0])
+
+
+def _load_dit_only(model_dir: str, device: str = "cuda:0"):
+    """Load just the DiT model from a checkpoint directory, exactly as production builds it."""
+    from touchwam.third_party.wan.models.dit import WanModel
+
+    with open(os.path.join(model_dir, "config.json")) as f:
+        cfg = json.load(f)
+
+    dit = WanModel(**_production_dit_kwargs(cfg))
+
+    safetensors_files = sorted(
+        f for f in os.listdir(model_dir) if f.startswith("diffusion_pytorch_model") and f.endswith(".safetensors")
+    )
+    state_dict = {}
+    for sf in safetensors_files:
+        state_dict.update(load_file(os.path.join(model_dir, sf)))
+    state_dict = {k.replace("dit.", "", 1) if k.startswith("dit.") else k: v for k, v in state_dict.items()}
+    dit.load_state_dict(state_dict, strict=True)  # a key mismatch must fail, not silently skip weights
+
+    dit = dit.to(device=device, dtype=torch.bfloat16)
+    dit.eval()
+    return dit
+
+
+class _FakePipe:
+    """Minimal duck-typed pipeline for Wan21."""
+
+    def __init__(self, dit):
+        self.dit = dit
+        self.use_unified_sequence_parallel = False
+        self.in_iteration_models = ["dit"]
+
+
+def _run_original(dit, inputs):
+    with torch.no_grad():
+        return model_fn_wan_video(dit=dit, **inputs)
+
+
+def _run_decomposed(pipe, inputs):
+    backbone = Wan21(pipe)
+    with torch.no_grad():
+        state = backbone.prepare(dit=pipe.dit, **inputs)
+        for block_id in range(backbone.num_layers):
+            state = backbone.run_block(block_id, state)
+        return backbone.finalize(state)
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(
+    not CUDA_AVAILABLE or not os.path.isdir(WAN22_TI2V_5B),
+    reason=f"CUDA unavailable or checkpoint not mounted: {WAN22_TI2V_5B}",
+)
+def test_consistency_wan22_ti2v_5b():
+    """Wan2.2-TI2V-5B: standard + per-token timestep paths."""
+    device = "cuda:0"
+    dit = _load_dit_only(WAN22_TI2V_5B, device=device)
+    pipe = _FakePipe(dit)
+
+    B, C_in, T, H, W = 1, 48, 5, 12, 20
+    inputs = {
+        "latents": torch.randn(B, C_in, T, H, W, device=device, dtype=torch.bfloat16),
+        "timestep": torch.tensor([500.0], device=device, dtype=torch.bfloat16),
+        "context": torch.randn(B, 512, 4096, device=device, dtype=torch.bfloat16),
+    }
+
+    # Standard path
+    torch.manual_seed(42)
+    torch.cuda.manual_seed(42)
+    out_original = _run_original(dit, inputs)
+
+    torch.manual_seed(42)
+    torch.cuda.manual_seed(42)
+    out_decomposed = _run_decomposed(pipe, inputs)
+
+    assert out_original.shape == out_decomposed.shape
+    max_diff = (out_original - out_decomposed).abs().max().item()
+    assert torch.allclose(out_original, out_decomposed, atol=1e-4, rtol=1e-4), (
+        f"Output mismatch (standard)! Max diff: {max_diff:.6e}"
+    )
+    print(f"[5B standard] Max diff: {max_diff:.6e} — PASS")
+
+    # Per-token timestep path
+    if getattr(dit, "seperated_timestep", False):
+        inputs_fuse = {**inputs, "fuse_vae_embedding_in_latents": True, "num_clean_prefix_frames": 1}
+
+        torch.manual_seed(42)
+        torch.cuda.manual_seed(42)
+        out_original_fuse = _run_original(dit, inputs_fuse)
+
+        torch.manual_seed(42)
+        torch.cuda.manual_seed(42)
+        out_decomposed_fuse = _run_decomposed(pipe, inputs_fuse)
+
+        assert out_original_fuse.shape == out_decomposed_fuse.shape
+        max_diff_fuse = (out_original_fuse - out_decomposed_fuse).abs().max().item()
+        assert torch.allclose(out_original_fuse, out_decomposed_fuse, atol=1e-4, rtol=1e-4), (
+            f"Output mismatch (fuse)! Max diff: {max_diff_fuse:.6e}"
+        )
+        print(f"[5B fuse] Max diff: {max_diff_fuse:.6e} — PASS")
+
+    del dit, pipe
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
+if __name__ == "__main__":
+    print("=== Testing Wan2.2-TI2V-5B ===")
+    test_consistency_wan22_ti2v_5b()
+    print("\nAll consistency tests passed!")

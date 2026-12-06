@@ -1,0 +1,646 @@
+"""TouchWAM base visual/action/tactile joint flow architecture.
+
+Six compact tactile blocks communicate with the video and action streams through
+independent, zero-initialized residual bridges.
+"""
+
+from __future__ import annotations
+
+import json
+from functools import partial
+
+import torch
+from torch.utils.checkpoint import checkpoint
+
+from touchwam.models.action_backbone.scheduler import ActionScheduler
+from touchwam.models.architectures.dual_system.joint_self_attn import DualSystemSelfAttnArchitecture
+from touchwam.models.architectures.dual_system.mot_driver import resolve_checkpoint_layers
+
+from .modules import TactileFlowStream, tactile_flow_loss
+
+
+class TouchWAMArchitecture(DualSystemSelfAttnArchitecture):
+    model_version = "touchwam_regions_v1"
+    new_weight_prefixes = ("touch_v2.",)
+    supports_video_only_training = False
+    supports_frozen_input_overlap = True
+    preprocess_modules = (
+        "video_backbone.text_encoder",
+        "video_backbone.vae",
+        "video_backbone.image_encoder",
+        "video_backbone.video_encoder",
+    )
+
+    def __init__(self, cfg=None):
+        if cfg is None:
+            raise ValueError("TouchWAM requires a config")
+        self.training_mode = cfg.get("training_mode", "joint_finetune")
+        if self.training_mode not in ("new_only", "action_finetune", "joint_finetune"):
+            raise ValueError("training_mode must be new_only, action_finetune or joint_finetune")
+        super().__init__(cfg)
+        self._init_tactile(cfg)
+        self.tactile_scheduler = ActionScheduler()
+        self._apply_training_policy()
+
+    def _init_tactile(self, cfg):
+        defaults = dict(
+            history=4,
+            map_size=32,
+            patch_size=16,
+            distance_scale_m=0.015,
+            width=256,
+            heads=8,
+            layers=6,
+            history_layers=2,
+            bridge_layers=None,
+            future_frames=8,
+            future_stride=2,
+            fps=20,
+            loss_weight=1.0,
+            contact_positive_weight=5.0,
+            distance_background_weight=0.1,
+        )
+        spec = dict(cfg.get("tactile", {}))
+        if set(spec) - set(defaults):
+            raise ValueError(f"Unknown TouchWAM V2 settings: {sorted(set(spec) - set(defaults))}")
+        defaults.update(spec)
+        self.tactile_spec = defaults
+        s = self.tactile_spec
+        integers = (
+            "history",
+            "map_size",
+            "patch_size",
+            "width",
+            "heads",
+            "layers",
+            "history_layers",
+            "future_frames",
+            "future_stride",
+            "fps",
+        )
+        if any(not isinstance(s[k], int) or isinstance(s[k], bool) or s[k] < 1 for k in integers):
+            raise ValueError("Tactile dimensions, frame counts and strides must be positive integers")
+        if s["width"] % s["heads"] or s["width"] % 2 or s["loss_weight"] < 0:
+            raise ValueError("Invalid tactile width/heads/loss weight")
+        if s["contact_positive_weight"] <= 0 or s["distance_background_weight"] < 0:
+            raise ValueError("Invalid tactile pixel loss weights")
+        depth = self.action_backbone.num_layers
+        if s["bridge_layers"] is None:
+            s["bridge_layers"] = [(i + 1) * depth // s["layers"] - 1 for i in range(s["layers"])]
+        else:
+            s["bridge_layers"] = list(s["bridge_layers"])
+        layers = s["bridge_layers"]
+        if (
+            len(layers) != s["layers"]
+            or layers != sorted(set(layers))
+            or any(not isinstance(i, int) or i < 0 or i >= depth for i in layers)
+        ):
+            raise ValueError("bridge_layers must contain layers unique, ordered, existing VA layer indices")
+        self.touch_v2 = TactileFlowStream(s, self.video_backbone.dim, self.action_backbone.dim)
+
+    @property
+    def checkpoint_metadata(self):
+        return dict(
+            model_version=self.model_version,
+            tactile_schema="sharpa_tactile_v1",
+            tactile_codec="normalized_patches_v1",
+            tactile_spec=json.dumps(self.tactile_spec, sort_keys=True),
+        )
+
+    @property
+    def tactile_input_contract(self):
+        from touchwam.tactile.sharpa import SCHEMA, SITE_NAMES
+
+        s = self.tactile_spec
+        return dict(
+            model_version=self.model_version,
+            schema=SCHEMA,
+            site_names=list(SITE_NAMES),
+            history=s["history"],
+            map_size=s["map_size"],
+            fps=s["fps"],
+            channels=["distance_along_normal_m", "contact_mask"],
+            missing_sensor_mask="tactile_valid",
+            missing_modality="bypass",
+            future_frames=s["future_frames"],
+            future_stride=s["future_stride"],
+            future_contact_output="probability",
+            codec="normalized_patches_v1",
+        )
+
+    def _apply_training_policy(self):
+        for name, param in self.named_parameters():
+            train = name.startswith(self.new_weight_prefixes)
+            if self.training_mode == "action_finetune":
+                train |= name.startswith(("action_backbone.", "proprio_encoder.", "proprio_history_encoder."))
+            elif self.training_mode == "joint_finetune":
+                train = True
+            if name.startswith(tuple(prefix + "." for prefix in self.preprocess_modules)):
+                train = False
+            param.requires_grad_(train)
+
+    def freeze_modules(self, names):
+        if set(names) - set(self.preprocess_modules):
+            raise ValueError("V2 uses training_mode for backbone freezing; freeze: may only name preprocess encoders")
+        result = super().freeze_modules(names)
+        self._apply_training_policy()
+        return result
+
+    def set_dtype_device(self, dtype, device):
+        super().set_dtype_device(dtype, device)
+        self.touch_v2.to(dtype=dtype, device=device)
+
+    def init_training_schedulers(self, num_timesteps=1000):
+        super().init_training_schedulers(num_timesteps)
+        self.tactile_scheduler.set_timesteps(num_timesteps, training=True)
+
+    def apply_compile_optimizations(self, compile_cfg):
+        # The parent's compiled driver has only two streams: never select it.
+        from touchwam.models.compile_options import compile_enabled
+
+        if compile_enabled(compile_cfg, default=False, strict=True):
+            raise ValueError("TouchWAM V2 currently requires compile.enabled=false")
+
+    @torch.no_grad()
+    def pop_touch_guard_metrics(self) -> dict[str, float]:
+        """Activation-guard statistics since the last call, as training metrics (clears them).
+
+        ``touch_guard/<name>`` = max over blocks and ranks of max(norm / cap) seen in the training
+        forwards; > 1 means that guard was binding. ``touch_guard_binding`` counts such guards.
+        One small all-reduce (max) per call; every rank must call it at the same step.
+        """
+        from .modules import ACTIVATION_GUARD_CAPS
+        blocks = list(getattr(getattr(self, "touch_v2", None), "blocks", []) or [])
+        if not blocks:
+            return {}
+        names = list(ACTIVATION_GUARD_CAPS)
+        device = next(self.touch_v2.parameters()).device
+        values = torch.zeros(len(names), device=device)
+        for block in blocks:
+            for key, ratio in block.pop_guard_stats().items():
+                if key in names:
+                    i = names.index(key)
+                    values[i] = torch.maximum(values[i], ratio.to(device))
+        if torch.distributed.is_available() and torch.distributed.is_initialized():
+            torch.distributed.all_reduce(values, op=torch.distributed.ReduceOp.MAX)
+        values = values.tolist()
+        out = {f"touch_guard/{name}": value for name, value in zip(names, values)}
+        out["touch_guard_binding"] = float(sum(value > 1.0 for value in values))
+        return out
+
+    def training_diagnostics(self):
+        blocks = self.touch_v2.blocks
+        diag = dict(
+            model_version=self.model_version,
+            training_mode=self.training_mode,
+            touch_video_gates=[float(b.video_gate.tanh()) for b in blocks],
+            touch_action_gates=[float(b.action_gate.tanh()) for b in blocks],
+            # Zero right after open_write_bridge; grows only if the write-back trains.
+            touch_video_write_norms=[float(b.write_video.out.weight.float().norm()) for b in blocks],
+            touch_action_write_norms=[float(b.write_action.out.weight.float().norm()) for b in blocks],
+        )
+        if len(blocks):
+            per_block = [b.read_cap_ratios() for b in blocks]
+            diag["touch_read_cap_max_ratio"] = {
+                key: max(item[key] for item in per_block) for key in per_block[0]
+            }
+            diag["touch_read_cap_binding_blocks"] = sum(
+                1 for item in per_block if any(val > 1.0 for val in item.values())
+            )
+        return diag
+
+    @torch.no_grad()
+    def open_write_bridge(self):
+        """Explicit initialization for a new run from a scalar-gate checkpoint, never a resume.
+
+        Refuses a checkpoint whose gates are already open: its write-back may be
+        trained, and zeroing it again would discard that training.
+        """
+        from .modules import LEGACY_GATE_LIMIT, OPEN_WRITE_GATE
+
+        blocks = self.touch_v2.blocks
+        if not len(blocks):
+            raise ValueError("training.touch_bridge_init needs the bridge; tactile.interaction=expert has no write gates")
+        before = dict(
+            video=[float(b.video_gate.tanh()) for b in blocks], action=[float(b.action_gate.tanh()) for b in blocks]
+        )
+        if any(abs(value) > LEGACY_GATE_LIMIT for values in before.values() for value in values):
+            raise RuntimeError("Write bridge is already open; start without training.touch_bridge_init")
+        for block in blocks:
+            block.open_write_bridge()
+        return dict(
+            touch_bridge_init="zero_output",
+            gate_tanh_before=before,
+            gate_raw_after=OPEN_WRITE_GATE,
+            zeroed_tensor_names=sorted(
+                f"touch_v2.blocks.{index}.{branch}.out.{name}"
+                for index in range(len(blocks))
+                for branch in ("write_video", "write_action")
+                for name in ("weight", "bias")
+            ),
+        )
+
+    def _history(self, maps, valid, batch_size):
+        s = self.tactile_spec
+        if maps is None:
+            if valid is not None:
+                raise ValueError("tactile_valid requires tactile_maps")
+            maps = torch.zeros(
+                batch_size, s["history"], 10, 2, s["map_size"], s["map_size"], device=self.device, dtype=self.dtype
+            )
+            valid = torch.zeros(batch_size, s["history"], 10, device=self.device, dtype=torch.bool)
+        elif valid is None:
+            raise ValueError("tactile_maps requires tactile_valid")
+        maps = torch.as_tensor(maps, device=self.device, dtype=self.dtype)
+        valid = torch.as_tensor(valid, device=self.device, dtype=torch.bool)
+        if maps.ndim == 5:
+            maps, valid = maps.unsqueeze(0), valid.unsqueeze(0)
+        if maps.shape[0] != batch_size:
+            raise ValueError("Tactile and VA batch sizes differ")
+        return self.touch_v2.encode_history(maps, valid)
+
+    def prepare_inputs(self, batch):
+        samples = [batch] if isinstance(batch, dict) else batch
+        if any(sample.get("training_modality") == "video_only" for sample in samples):
+            raise ValueError("TouchWAM requires video-action samples with explicit tactile validity")
+        result = super().prepare_inputs(samples)
+        for key in ("tactile_maps", "tactile_valid", "future_tactile_maps", "future_tactile_valid"):
+            if any(key not in sample for sample in samples):
+                raise ValueError(f"TouchWAM V2 training requires {key}")
+            result[key] = torch.stack([torch.as_tensor(sample[key]) for sample in samples])
+        expected_offsets = torch.arange(1, self.tactile_spec["future_frames"] + 1) * self.tactile_spec["future_stride"]
+        for sample in samples:
+            if "future_tactile_offsets" not in sample:
+                raise ValueError("Dataset/model future tactile offsets differ")
+            offsets = torch.as_tensor(sample["future_tactile_offsets"])
+            # Accelerate may already have moved the whole sample to CUDA.
+            if not torch.equal(offsets, expected_offsets.to(device=offsets.device)):
+                raise ValueError("Dataset/model future tactile offsets differ")
+        return result
+
+    def forward(
+        self,
+        noisy_actions,
+        action_timestep,
+        *,
+        noisy_tactile=None,
+        tactile_timestep=None,
+        tactile_future_valid=None,
+        tactile_maps=None,
+        tactile_valid=None,
+        touch_condition=None,
+        proprio=None,
+        use_gradient_checkpointing=False,
+        use_gradient_checkpointing_offload=False,
+        **pipeline_inputs,
+    ):
+        if "future_tactile_maps" in pipeline_inputs or "future_tactile_valid" in pipeline_inputs:
+            raise ValueError("Clean future tactile targets must not enter forward; use compute_loss")
+        if noisy_actions is None and not self.supports_video_only_training:
+            raise ValueError("TouchWAM V2 requires the action stream")
+        strict_video_only = pipeline_inputs.pop("_strict_video_only", False)
+        if strict_video_only and (noisy_actions is not None or proprio is not None):
+            raise ValueError("Strict video-only forward cannot consume actions or proprio")
+        if touch_condition is not None and (tactile_maps is not None or tactile_valid is not None):
+            raise ValueError("Pass raw history OR touch_condition")
+        vb, ab = self.video_backbone, self.action_backbone
+        step_context = pipeline_inputs.get("step_context")
+        if step_context is not None:
+            # Serving: the proprio token and text projections are already in the StepContext.
+            if proprio is not None:
+                raise ValueError("step_context already carries the proprio context token")
+            pipeline_inputs.pop("_proprio_sample_mask", None)
+        elif strict_video_only:
+            pipeline_inputs.pop("_proprio_sample_mask", None)
+        else:
+            pipeline_inputs = self._append_proprio_context_token(dict(pipeline_inputs), proprio)
+        context, context_mask = pipeline_inputs.get("context"), pipeline_inputs.get("context_mask")
+        if context is not None and context_mask is None and pipeline_inputs.get("seq_lens") is not None:
+            lengths = pipeline_inputs["seq_lens"].to(device=context.device)
+            context_mask = torch.arange(context.shape[1], device=context.device)[None] < lengths[:, None]
+        pipeline_inputs.setdefault("force_per_token_t_mod", True)
+        pipeline_inputs.setdefault("zero_clean_prefix_t_mod", True)
+        vstate = vb.prepare(
+            use_gradient_checkpointing=use_gradient_checkpointing,
+            use_gradient_checkpointing_offload=use_gradient_checkpointing_offload,
+            **pipeline_inputs,
+        )
+        if vstate.hidden_states.ndim != 3 or vstate.prefix_kv_len:
+            raise ValueError("TouchWAM V2 requires a Wan-style [B,S,D] video stream without prefix KV")
+        astate = None if noisy_actions is None else ab.prepare_state(
+            noisy_actions,
+            action_timestep,
+            context=context,
+            context_mask=context_mask,
+            use_gradient_checkpointing=use_gradient_checkpointing,
+            use_gradient_checkpointing_offload=use_gradient_checkpointing_offload,
+            **({} if step_context is None else {"step_context": step_context}),
+        )
+        history, history_valid, future, time, tactile_future_valid = self._prepare_tactile(
+            noisy_actions if noisy_actions is not None else vstate.hidden_states,
+            noisy_tactile, tactile_timestep, tactile_future_valid,
+            tactile_maps, tactile_valid, touch_condition,
+        )
+        s = self.tactile_spec
+        driver = self.mot_driver
+        per_frame = driver._video_tokens_per_frame(vstate)
+        bridges = {layer: i for i, layer in enumerate(s["bridge_layers"])}
+        clean_tokens = per_frame * max(1, int(pipeline_inputs.get("num_clean_prefix_frames", 0) or 0))
+        # Every batch here carries tactile tokens (VT when astate is None); video-only batches take the
+        # DualSystemSelfAttnArchitecture path, which applies video_only_checkpoint_spec itself.
+        driver.checkpoint_layers = resolve_checkpoint_layers(
+            self.modality_checkpoint_spec("video_tactile" if astate is None else "video_action_tactile"),
+            vb.num_layers)
+        s_video = vstate.hidden_states.shape[1]
+        s_action = 0 if astate is None else astate.payload.x_action.shape[1]
+        mask = None
+        if driver.mot_split_attention:
+            mask = driver._split_plan(s_video, s_action, per_frame,
+                                      clean_prefix_tokens=clean_tokens if astate is None else 0)
+        if mask is None:
+            mask = driver._build_attention_mask(s_video, s_action, per_frame, device=vstate.hidden_states.device)
+            if astate is None:
+                mask[:clean_tokens, clean_tokens:] = False
+        if astate is None:
+            # Native Wan run_block consumes this mask. Keep the clean visual
+            # prefix isolated from noisy future tactile writes at later layers.
+            vstate.extras["shared_attention_mask"] = mask
+        for layer in range(vb.num_layers):
+            if astate is None:
+                selected = driver.layer_checkpointed(layer)
+                vstate.use_gradient_checkpointing = use_gradient_checkpointing and selected
+                vstate.use_gradient_checkpointing_offload = use_gradient_checkpointing_offload and selected
+                vstate = vb.run_block(layer, vstate)
+            else:
+                vstate, astate = driver.step(
+                    layer,
+                    vstate,
+                    astate,
+                    mask,
+                    use_gradient_checkpointing=use_gradient_checkpointing,
+                    use_gradient_checkpointing_offload=use_gradient_checkpointing_offload,
+                )
+            if layer in bridges:
+                block = partial(self.touch_v2.blocks[bridges[layer]], clean_video_tokens=clean_tokens)
+                args = (
+                    future,
+                    history,
+                    tactile_future_valid,
+                    history_valid,
+                    time,
+                    vstate.hidden_states,
+                    None if astate is None else astate.payload.x_action,
+                )
+                if use_gradient_checkpointing and self.training:
+                    if use_gradient_checkpointing_offload:
+                        with torch.autograd.graph.save_on_cpu():
+                            future, vx, ax = checkpoint(block, *args, use_reentrant=False)
+                    else:
+                        future, vx, ax = checkpoint(block, *args, use_reentrant=False)
+                else:
+                    future, vx, ax = block(*args)
+                vstate.hidden_states = vx
+                if astate is not None:
+                    astate.payload.x_action = ax
+        vstate.use_gradient_checkpointing = use_gradient_checkpointing
+        vstate.use_gradient_checkpointing_offload = use_gradient_checkpointing_offload
+        prediction = self._predict_tactile(future, touch_condition).masked_fill(~tactile_future_valid[..., None], 0)
+        return vb.finalize(vstate), None if astate is None else ab.extract_prediction(astate), prediction
+
+    def _predict_tactile(self, future, condition):
+        return self.touch_v2.output(future)
+
+    def _prepare_tactile(self, noisy_actions, noisy_tactile, tactile_timestep, tactile_future_valid,
+                         tactile_maps, tactile_valid, touch_condition):
+        history, history_valid = (
+            self._history(tactile_maps, tactile_valid, noisy_actions.shape[0])
+            if touch_condition is None
+            else touch_condition
+        )
+        s, codec = self.tactile_spec, self.touch_v2.codec
+        shape = (noisy_actions.shape[0], s["future_frames"] * codec.tokens_per_frame, codec.patch_dim)
+        if noisy_tactile is None:
+            noisy_tactile = noisy_actions.new_zeros(shape)
+            tactile_future_valid = torch.zeros(shape[:2], dtype=torch.bool, device=noisy_actions.device)
+            tactile_timestep = torch.zeros(noisy_actions.shape[0], device=noisy_actions.device)
+        elif tactile_timestep is None or tactile_future_valid is None:
+            raise ValueError("Noisy future touch requires timestep and token validity")
+        if tactile_future_valid.shape != shape[:2] or tactile_future_valid.dtype != torch.bool:
+            raise ValueError("tactile_future_valid must be bool [B,future_tokens]")
+        noisy_tactile = noisy_tactile.masked_fill(~tactile_future_valid[..., None], 0)
+        future, time = self.touch_v2.prepare_future(noisy_tactile, tactile_timestep)
+        future = future.masked_fill(~tactile_future_valid[..., None], 0)
+        return history, history_valid, future, time, tactile_future_valid
+
+    def prepare_tactile_generation(self, maps, valid, **options):
+        if any(value is not None for value in options.values()):
+            raise ValueError("Regional tactile options require a touchwam_regions checkpoint")
+        condition = self._history(maps, valid, 1)
+        s, codec = self.tactile_spec, self.touch_v2.codec
+        sites = condition[1].reshape(1, s["history"], 10, codec.patches_per_site).all(-1).any(1)
+        future_valid = sites[:, None].expand(-1, s["future_frames"], -1)
+        token_valid = future_valid.flatten(1).repeat_interleave(codec.patches_per_site, dim=1)
+        return condition, future_valid, token_valid
+
+    def sample_tactile_noise(self, condition, token_valid, seed):
+        return torch.randn(
+            token_valid.shape[0], token_valid.shape[1], self.touch_v2.codec.patch_dim,
+            device=self.device, dtype=self.dtype,
+            generator=torch.Generator(device=self.device).manual_seed(seed + 1),
+        ).masked_fill(~token_valid[..., None], 0)
+
+    def decode_tactile_generation(self, tokens, future_valid, condition):
+        maps = self.touch_v2.codec.decode(tokens).masked_fill(~future_valid[..., None, None, None], 0)
+        return dict(
+            future_tactile_maps=maps[0].float().cpu().numpy(),
+            future_tactile_valid=future_valid[0].cpu().numpy(),
+            tactile_contact_channel="probability",
+        )
+
+    def compute_loss(self, *, actions=None, lambda_video=1.0, lambda_action=1.0, **inputs):
+        """Independent V/A/T noise levels, clean history, future-only tactile loss."""
+        if actions is None:
+            raise ValueError("TouchWAM V2 needs action targets")
+        video_only = inputs.pop("video_only_mask", None)
+        if video_only is not None and torch.as_tensor(video_only).any():
+            raise ValueError("TouchWAM requires video-action samples with explicit tactile validity")
+        future_maps = inputs.pop("future_tactile_maps").to(device=self.device, dtype=self.dtype)
+        future_valid = inputs.pop("future_tactile_valid").to(device=self.device, dtype=torch.bool)
+        if future_maps.shape[1] != self.tactile_spec["future_frames"]:
+            raise ValueError("Future tactile target horizon differs from model config")
+        clean_t, valid_t = self.touch_v2.codec.encode(future_maps, future_valid)
+        batch_size = clean_t.shape[0]
+        vs, acs, ts = self.video_scheduler, self.action_scheduler, self.tactile_scheduler
+        if ts.timesteps is None:
+            raise RuntimeError("Call init_training_schedulers before compute_loss")
+        lower = int(inputs.pop("min_timestep_boundary", 0) * len(vs.timesteps))
+        upper = int(inputs.pop("max_timestep_boundary", 1) * len(vs.timesteps))
+        vi = torch.randint(lower, upper, (batch_size,))
+        ai = torch.randint(len(acs.timesteps), (batch_size,))
+        ti = torch.randint(len(ts.timesteps), (batch_size,))
+
+        def noise_sample(clean, scheduler, indices):
+            clean = clean.to(device=self.device, dtype=self.dtype)
+            sigma = scheduler.sigmas[indices].to(device=self.device, dtype=self.dtype)
+            sigma = sigma.reshape(batch_size, *([1] * (clean.ndim - 1)))
+            noise = torch.randn_like(clean)
+            timestep = scheduler.timesteps[indices].to(device=self.device, dtype=self.dtype)
+            return (1 - sigma) * clean + sigma * noise, noise - clean, timestep
+
+        noisy_v, target_v, time_v = noise_sample(inputs["input_latents"], vs, vi)
+        noisy_a, target_a, time_a = noise_sample(actions, acs, ai)
+        noisy_t, target_t, time_t = noise_sample(clean_t, ts, ti)
+        ref = inputs.get("first_frame_latents")
+        if ref is not None:
+            noisy_v[:, :, : ref.shape[2]] = ref
+        forward_inputs = dict(inputs)
+        for key in ("action_is_pad", "video_is_pad", "input_latents"):
+            forward_inputs.pop(key, None)
+        proprio_mask = forward_inputs.pop("proprio_mask", None)
+        if proprio_mask is not None:
+            forward_inputs["_proprio_sample_mask"] = proprio_mask
+        forward_inputs.update(latents=noisy_v, timestep=time_v)
+        predictions = self(
+            noisy_a,
+            time_a,
+            noisy_tactile=noisy_t,
+            tactile_timestep=time_t,
+            tactile_future_valid=valid_t,
+            **forward_inputs,
+        )
+        loss_v = self._compute_video_loss(predictions[0], target_v, vi, inputs, self.device)
+        loss_a = self._compute_action_loss(predictions[1], target_a, ai, acs, inputs, self.device)
+        s = self.tactile_spec
+        loss_t, loss_c, loss_d = tactile_flow_loss(
+            self.touch_v2.codec,
+            predictions[2],
+            target_t,
+            clean_t,
+            valid_t,
+            positive_weight=s["contact_positive_weight"],
+            background_weight=s["distance_background_weight"],
+        )
+        return dict(
+            loss=lambda_video * loss_v + lambda_action * loss_a + s["loss_weight"] * loss_t,
+            loss_video=(lambda_video * loss_v).detach(),
+            loss_action=(lambda_action * loss_a).detach(),
+            loss_tactile=(s["loss_weight"] * loss_t).detach(),
+            loss_tactile_contact=loss_c.detach(),
+            loss_tactile_distance=loss_d.detach(),
+        )
+
+    def audit_base_checkpoint(self, path, discard_prefixes=()):
+        """Header-only validation, also usable on a full-size meta skeleton.
+
+        Source tensors under ``discard_prefixes`` are not part of the comparison: they
+        are deliberately left unread (load_touchwam_base_checkpoint).
+        """
+        from safetensors import safe_open
+
+        expected = self.state_dict()
+        new = {k for k in expected if k.startswith(self.new_weight_prefixes)}
+        base = set(expected) - new
+        with safe_open(path, framework="pt", device="cpu") as f:
+            keys = {k for k in f.keys() if not k.startswith(tuple(discard_prefixes))}
+            if keys != base:
+                raise RuntimeError(
+                    f"TouchWAM warm start key mismatch: missing={sorted(base - keys)}, unexpected={sorted(keys - base)}"
+                )
+            for key in keys:
+                if tuple(f.get_slice(key).get_shape()) != tuple(expected[key].shape):
+                    raise RuntimeError(f"TouchWAM warm start shape mismatch: {key}")
+        return dict(
+            base_tensors=len(base),
+            new_tensors=len(new),
+            base_parameters=sum(expected[k].numel() for k in base),
+            new_parameters=sum(expected[k].numel() for k in new),
+        )
+
+    def load_base_checkpoint(self, path, discard_prefixes=()):
+        """Only new tactile tensors may be absent; base video/action paths and shapes must match."""
+        from safetensors.torch import load_file
+
+        self.audit_base_checkpoint(path, discard_prefixes)
+        new = {k for k in self.state_dict() if k.startswith(self.new_weight_prefixes)}
+        state = load_file(path)
+        if discard_prefixes:
+            state = {k: v for k, v in state.items() if not k.startswith(tuple(discard_prefixes))}
+        missing, unexpected = self.load_state_dict(
+            state, strict=False, assign=any(p.is_meta for p in self.parameters())
+        )
+        if set(missing) != new or unexpected or any(t.is_meta for t in (*self.parameters(), *self.buffers())):
+            raise RuntimeError("Incomplete TouchWAM -> TouchWAM V2 warm start")
+        with torch.no_grad():
+            for block in self.touch_v2.blocks:
+                block.video_gate.zero_()
+                block.action_gate.zero_()
+        self._apply_training_policy()
+
+    def load_touchwam_base_checkpoint(self, path):
+        """Warm start from a TouchWAM checkpoint whose tactile stream is not reused.
+
+        The source's video and action tensors must match this model exactly and are
+        loaded as in load_base_checkpoint. Its tactile tensors are discarded, so the
+        tactile stream starts identically to a base-checkpoint warm start: constructor values,
+        closed gates, pinned observation encoder. Use it when the source was trained
+        without tactile data, or with another tactile encoder or prediction target.
+        """
+        from safetensors import safe_open
+
+        with safe_open(path, framework="pt", device="cpu") as f:
+            discarded = [k for k in f.keys() if k.startswith(self.new_weight_prefixes)]
+            metadata = f.metadata() or {}
+        if not discarded:
+            raise RuntimeError("Source has no tactile tensors; use initialize_touch_from_base for it")
+        self.load_base_checkpoint(path, discard_prefixes=self.new_weight_prefixes)
+        provenance = dict(getattr(self, "initialization_provenance", None) or {})
+        for key in ("base_checkpoint", "base_tensors_preserved"):
+            provenance.pop(key, None)
+        self.initialization_provenance = dict(
+            touchwam_checkpoint=str(path),
+            video_action_tensors_preserved=True,
+            discarded_tactile_tensors=len(discarded),
+            source_model_version=metadata.get("model_version"),
+            source_tactile_codec=metadata.get("tactile_codec"),
+            **provenance,
+        )
+        return self.initialization_provenance
+
+    supports_rtc_action_prefix = True
+
+    @torch.no_grad()
+    def generate(self, *args, **kwargs):
+        from .inference import generate_three_stream
+
+        return generate_three_stream(self, *args, **kwargs)
+
+    def load_checkpoint(self, path, strict=True):
+        from safetensors import safe_open
+
+        if not strict:
+            raise ValueError("TouchWAM checkpoints require strict loading; use load_base_checkpoint for base checkpoints")
+        with safe_open(path, framework="pt", device="cpu") as f:
+            metadata = f.metadata() or {}
+        if any(metadata.get(k) != v for k, v in self.checkpoint_metadata.items()):
+            raise RuntimeError("TouchWAM V2 checkpoint metadata/specification mismatch")
+        history = {k for k in self.state_dict() if k.startswith("proprio_history_encoder.")}
+        if history:
+            with safe_open(path, framework="pt", device="cpu") as f:
+                stored = set(f.keys())
+            if not history & stored:
+                # Warm start of a proprio-history model from one without it: every other tensor strictly,
+                # the history encoder keeps its constructor values (zero output layer = the old function).
+                from safetensors.torch import load_file
+
+                result = self.load_state_dict(load_file(path), strict=False,
+                                              assign=any(p.is_meta for p in self.parameters()))
+                if set(result.missing_keys) != history or result.unexpected_keys:
+                    raise RuntimeError(f"Proprio-history warm start: missing={sorted(set(result.missing_keys) - history)}, "
+                                       f"unexpected={sorted(result.unexpected_keys)}")
+                provenance = dict(getattr(self, "initialization_provenance", None) or {})
+                provenance["proprio_history"] = dict(self.proprio_history_spec, init="zero_output", source=str(path))
+                self.initialization_provenance = provenance
+                self._apply_training_policy()
+                return
+        super().load_checkpoint(path, strict=True)
+        self._apply_training_policy()

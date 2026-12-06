@@ -1,0 +1,35 @@
+# DexJoCo LeRobot v3 tasks (11 dexterous tasks: 5 bimanual + 6 single-arm right Franka + Allegro,
+# 30 Hz) for the phase-2 TouchWAM model: base-frame relative or absolute EEF actions with semantic
+# 24-slot Allegro hand mapping and step-wise quantile tables (touchwam/data/dexjoco_phase2.py).
+# stats_path: written by `python -m touchwam.data.dexjoco_phase2 stats`.
+# text_cache_dir is supplied by the posttrain recipe (required; pass =null to encode online).
+# Set tactile_root to the DexJoCo tactile sidecar directory to enable video_action_tactile
+# (tactile_representation: contact3 [default, 10x14 3-axis force grid] or points [16/32 pad net force]).
+type: dexjoco_phase2
+dataset_root: ${oc.env:DEXJOCO_DATA_ROOT,./data/dexjoco}
+stats_path: ${oc.env:DEXJOCO_STATS_PATH,./data/dexjoco/stats.npy}
+action_space: relative
+seed: 42
+height: 384
+width: 320
+normalize_mode: quantile
+source_kind: robot
+expected_modalities: [video_action]
+action_mode: eef
+unify_action: true
+unify_action_map: [0-8, 10-12, 14-26, 34-42, 44-46, 48-60]
+unify_state_map: [0-8, 10-12, 14-26, 34-42, 44-46, 48-60]
+# Select one task (e.g. water_plant, bimanual_assembly), an explicit task list, or null for all 11.
+task_name: null
+tasks: null
+sampling_strategy: equal_task
+color_jitter: null
+# Optional DJ-TFA-2.0-palmar tactile sidecar (null = pure video_action).
+tactile_root: null
+tactile_representation: contact3
+tactile_force_scale: null
+tactile_sensor_name: null
+tactile_encoder_name: null
+tactile_map_size: 32
+tactile_require_succeed: false
+tactile_alignment_index: null

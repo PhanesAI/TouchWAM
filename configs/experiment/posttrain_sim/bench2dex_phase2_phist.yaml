@@ -1,0 +1,48 @@
+# @package _global_
+# Bench2Dex per-task fine-tuning with 6 s proprioception history for repeated-step tasks.
+# Appends a zero-output MLP over 24 lagged proprio states (every 5 rows = 0.25 s .. 6 s).
+# When resuming from an existing Bench2Dex checkpoint, set training.tactile_metadata_migration=null.
+defaults:
+  - /touchwam/posttrain
+  - override /dataloader: posttrain_bench2dex_phase2
+  - _self_
+
+training:
+  batch_size: 48
+  gradient_accumulation_steps: 1
+  dataset_num_workers: 4
+  learning_rate: 5.0e-05
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  lr_min_ratio: 0.01
+  num_epochs: null
+  max_steps: 15000
+  save_steps: 15000
+  save_at_steps: [5000, 8000, 10000, 12000]
+  save_full_states_for_resume: false
+  keep_last_k_ckpts: -1
+  keep_last_k_full_states: 1
+  log_flush_every: 2
+  step_timing:
+    record_steps: 200
+  video_encode_first: true
+  action_block_fusion: true
+  rope_impl: fp32
+  pinned_input_h2d: true
+  tactile_metadata_migration: bench2dex_phase2_20hz_v1
+  tactile_lr: 1.0e-05
+  tactile_max_grad_norm: 0.3
+  proprio_history_lr: 5.0e-04
+
+model:
+  architecture:
+    tactile:
+      fps: 20
+    proprio_history:
+      lags: 24
+      stride_rows: 5
+      hidden: 1024
+      dropout: 0.25
+
+dataloader:
+  proprio_history: ${model.architecture.proprio_history}

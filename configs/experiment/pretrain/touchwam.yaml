@@ -1,0 +1,19 @@
+# @package _global_
+# Minimal generic TouchWAM pretraining / continued-pretraining template.
+# Point dataloader.dataset_dir at any published TouchWAM-<Name>/ directory
+# (see configs/dataloader/touchwam_pretrain_example.yaml).
+defaults:
+  - /touchwam/pretrain
+  - override /dataloader: touchwam_pretrain_example
+  - _self_
+
+training:
+  batch_size: 16
+  dataset_num_workers: 8
+  video_encode_first: true
+  action_block_fusion: true
+  rope_impl: fp32
+  pinned_input_h2d: true
+  tactile_fast_path:
+    deferred_modality_sync: true
+    input_validation_steps: 20

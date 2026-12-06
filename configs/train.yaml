@@ -1,0 +1,145 @@
+defaults:
+  - model: touchwam                     # [Optional]: dual_system, touchwam
+  - dataloader: touchwam_pretrain_example
+  - _self_
+
+training:
+  # --- Debug ---
+  debug: false                    # Debug mode: max_steps=20, save@10, constant LR
+
+  # --- Optimizer ---
+  learning_rate: 1e-4             # Base learning rate for AdamW
+  adam_betas: [0.9, 0.95]         # AdamW (beta1, beta2)
+  weight_decay: 0.01              # AdamW weight decay
+  max_grad_norm: 1.0              # Gradient clipping max norm
+
+  # --- Schedule ---
+  num_epochs: 5                   # Total training epochs (null = step-only, driven solely by max_steps)
+  max_steps: null                 # Microstep budget; completes the current optimizer update (null = epoch limit)
+  stop_after_steps: null          # Stop at the next update boundary, keeping the full LR horizon
+  batch_size: 16                   # Per-GPU batch size
+  gradient_accumulation_steps: 1  # Accumulate N micro-batches before optimizer step
+
+  # --- LR scheduler ---
+  lr_scheduler: cosine            # cosine with linear warmup; null = constant LR
+  warmup_ratio: 0.05              # Fraction of total steps for linear warmup
+  lr_min_ratio: 0.01              # Minimum LR as fraction of learning_rate
+
+  # --- Per-module LR (null = use base learning_rate) ---
+  action_lr: null                 # Override LR for action model parameters
+  video_lr: null                  # Override LR for video backbone parameters
+
+  # --- DeepSpeed / precision ---
+  mixed_precision: bf16           # bf16 / fp16 / no — training + deploy compute dtype
+  zero_stage: 2                   # DeepSpeed ZeRO stage: 1 or 2 (CLI override: training.zero_stage=1)
+  deepspeed_zero:                 # merged into DeepSpeed zero_optimization; null = DeepSpeed default
+    overlap_comm: null            # true: overlap gradient reduce-scatter with backward (ZeRO-2 default false)
+    contiguous_gradients: null
+    reduce_bucket_size: null      # elements per gradient reduce bucket (DeepSpeed default 5e8)
+    allgather_bucket_size: null   # elements per post-step parameter all-gather bucket (default 5e8)
+  step_timing:
+    enabled: false                # per-stage CPU / CUDA-event timing; STEP_TIMING summary every N steps
+    summary_every: 50
+    mfu: false                    # count the step's FLOPs once (first step) and report MFU in STEP_TIMING
+    peak_tflops: null             # dense bf16 peak per GPU; null = by device name (H20 148, A800/A100 312, H100/H800 989)
+  torch_profile:                  # torch.profiler window -> <run dir>/torch_profile/rank<r>.json.gz (needs step_timing)
+    enabled: false
+    wait: 5                       # steps skipped before warmup
+    warmup: 2
+    active: 3                     # profiled steps
+    ranks: [0]
+    record_shapes: false
+    with_stack: false
+  max_gpu_memory_gib: null        # cap the CUDA allocator per process (e.g. 79 to emulate an 80 GB A800 on a 96 GB H20)
+  gc_every_steps: null            # N: no automatic Python GC in the training process; long-lived objects frozen after the first steps, generation 1 every N steps (null = automatic)
+  gc_full_every_steps: 1000       # with gc_every_steps: full collection every N steps, so cycles reaching generation 2 are still freed (null = never)
+  numa_bind: false                # each rank and its DataLoader workers run on the CPU cores of its GPU's NUMA node
+  loss_log_csv: false             # write <run dir>/debug_loss_history.csv every step (rank 0) outside debug mode
+  log_flush_every: 1              # loss_log_csv rows per file append (also flushed before checkpoints / at the end)
+  dataloader_pin_memory: true     # DataLoader pin-memory thread (false: batches stay unpinned and upload synchronously)
+  dataloader_prefetch_factor: null  # batches each DataLoader worker keeps ready (null = PyTorch default, 2); same samples, more shared memory
+  dataloader_worker_nice: null    # N: each DataLoader worker raises its niceness by N, so the training process gets the CPU first on a busy host; same samples
+  pinned_input_h2d: false         # action, proprio, masks and timesteps upload from pinned memory, RoPE tables are cached: no blocking copy per batch
+  video_decode_threads: null      # decoder threads per video in the DataLoader workers (null = libav's choice); same frames, less CPU at 1
+  tactile_fast_path:                    # host-sync removals on TouchWAM models; same values, ignored by models without a tactile path
+    deferred_modality_sync: false # modality layout and encoder activity resolved after backward is queued (DeepSpeed)
+    deferred_blocking_steps: 20   # first steps that keep the blocking layout check
+    input_validation_steps: null  # N: after N steps, skip input checks that read GPU values back; null keeps them
+    pinned_tactile_h2d: false     # collated tactile tensors upload from pinned memory without a stream sync per tensor
+  video_uint8_in_workers: false   # DataLoader workers stack the frames to uint8 and the loader pins them; the
+                                  # training process only uploads (bitwise-identical input, Wan backbone)
+
+  # --- Frozen-encoder input options (all default to the reference path) ---
+  text_padding: max_length        # UMT5: max_length = pad to 512; longest = pad to the batch's longest prompt
+                                  # (also shortens DiT/ActionDiT cross-attention K/V; masked, so equivalent)
+  text_dedup: false               # UMT5: encode each distinct prompt in the batch once
+  vae_cudnn_benchmark: false      # cuDNN autotune for the frozen VAE encode only (training stays as configured)
+  vae_channels_last: false        # channels_last_3d VAE Conv3d weights + input (bf16-level rounding change)
+  vae_fused_norm: false           # VAE encode: each RMS_norm + SiLU and down-block shortcut add as one compiled
+                                  # kernel (torch.compile; bf16-level rounding change)
+  video_encode_first: false       # Frozen inputs: queue the VAE encode before UMT5 (UMT5 is host launch-bound, so the
+                                  # GPU stays busy, also beside the post-step parameter all-gather); same inputs
+  rope_impl: fp64                 # Wan RoPE: fp64 = reference complex128; fp32 = float32 cos/sin, fused by
+                                  # torch.compile (bf16 output; rounding-level change)
+  frame_time_modulation: false    # Wan TI2V AdaLN modulation kept per latent frame (B, F, 1, 6, dim) and broadcast
+                                  # in the blocks instead of materialized per token; same values, less activation
+                                  # memory (dual_system joint_self_attn only)
+  action_block_fusion: false      # action blocks: the elementwise stretches around the attentions as compiled regions, with or without tactile
+  dit_block_fusion: false         # Wan blocks: the elementwise stretches around the attentions (norms, modulate,
+                                  # RMSNorm, RoPE, gates, residuals) as compiled regions, forward and backward;
+                                  # GEMMs stay on cuBLAS (bf16-level rounding change)
+  overlap_param_allgather: false  # DeepSpeed ZeRO-1/2: launch the post-step parameter all-gather async and wait
+                                  # before the next DiT forward, so the next batch's VAE/T5 encode overlaps it
+
+  # --- Memory optimization ---
+  use_gradient_checkpointing: true       # Recompute activations in backward instead of storing them: saves memory
+                                         # costs ~1 extra forward (standard term; cf. PyTorch/HF)
+  use_gradient_checkpointing_offload: false  # Offload checkpointed activations to CPU
+  gradient_checkpointing_layers: null    # dual_system/joint_self_attn: layers with full-layer recompute when
+                                         # use_gradient_checkpointing=true. null/"all" = every layer; int n = every
+                                         # n-th layer; list = layer ids. Other layers keep only the mixed-attention
+                                         # recompute (model.architecture.mot_checkpoint_mixed_attn). Also applies
+                                         # to video-only batches (whole Wan blocks).
+  gradient_checkpointing_layers_video_only: null  # override for video-only batches (no action tokens, less
+                                         # activation memory); null = gradient_checkpointing_layers
+  gradient_checkpointing_layers_by_modality: null  # per-batch-modality overrides, keys video_action /
+                                         # video_tactile / video_action_tactile (same spec forms); a missing key
+                                         # keeps gradient_checkpointing_layers. Recompute does not change values.
+  initialize_model_on_cpu: false         # Load model on CPU, let DeepSpeed move to GPU
+  offload_optimizer_device: none         # DeepSpeed ZeRO optimizer-state offload: none / cpu
+
+  # --- Loss weights ---
+  lambda_video: 1.0               # Video flow-matching loss weight
+  lambda_action: 1.0              # Action flow-matching loss weight
+
+  # --- Flow matching timestep range ---
+  max_timestep_boundary: 1.0      # Upper bound (fraction of total timesteps)
+  min_timestep_boundary: 0.0      # Lower bound (fraction of total timesteps)
+
+  # --- Checkpoint ---
+  output_path: outputs/base_checkpoints            # Base directory for checkpoint output (relative to the launch cwd)
+  save_steps: 2000                # Due every N microsteps; saved at next update boundary (0/null disables checkpoints)
+  save_full_states_for_resume: false  # Also save resumable full state (optimizer/scheduler/RNG) at each save;
+                                      # required for training.resume_ckpt_path, costs extra disk per checkpoint
+  keep_last_k_ckpts: 1           # Positive K keeps latest weights+resume pairs; -1 retains all; 0 is invalid
+  keep_last_k_full_states: -1     # complete resume states to keep after keep_last_k_ckpts pruning; 1 = latest only, -1 = no extra pruning
+  async_checkpoint_weights: false # snapshot periodic safetensors to CPU and write in a background thread
+  periodic_checkpoint_trainable_only: false # omit frozen encoders from periodic safetensors (final always full)
+
+  # --- Finetune / Resume (mutually exclusive; both point to a training output dir, latest step auto-selected) ---
+  finetune_ckpt_path: null   # non-null: warm-start from latest weights in this dir (step from 0, new output dir)
+  resume_ckpt_path: null     # non-null: resume full state from latest in this dir (output reuses this dir)
+  action_backbone_init: pretrained  # pretrained | random; applies only to new finetune runs
+  action_init_seed: null     # Required with random: shared CPU constructor seed across all ranks
+
+  # --- Data loading ---
+  dataset_num_workers: 8          # DataLoader num_workers (0 = main process)
+
+project:
+  name: touchwam
+  output_dir: outputs/${now:%Y-%m-%d_%H-%M-%S}
+  seed: 42
+  wandb:
+    project: touchwam
+    run_name: null
+    entity: null

@@ -1,0 +1,40 @@
+# @package _global_
+# DexJoCo video-action fine-tuning of TouchWAM (base-frame relative EEF + 24-slot Allegro hand).
+# Supports single-task (dataloader.task_name=<task>), task subset (dataloader.tasks=[...]), or all tasks.
+defaults:
+  - /touchwam/posttrain
+  - override /dataloader: posttrain_dexjoco_phase2
+  - _self_
+
+training:
+  finetune_ckpt_path: ${oc.env:TOUCHWAM_PRETRAIN_CKPT,./checkpoints/pretrain}
+  batch_size: 48
+  gradient_accumulation_steps: 1
+  dataset_num_workers: 10
+  dataloader_prefetch_factor: 4
+  video_decode_threads: 1
+  gradient_checkpointing_layers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  learning_rate: 5.0e-05
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  lr_min_ratio: 0.01
+  num_epochs: null
+  max_steps: 15000
+  save_steps: 15000
+  save_at_steps: [5000, 8000, 10000, 12000]
+  save_full_states_for_resume: false
+  keep_last_k_ckpts: -1
+  keep_last_k_full_states: 1
+  log_flush_every: 2
+  step_timing:
+    record_steps: 200
+  video_encode_first: true
+  action_block_fusion: true
+  rope_impl: fp32
+  pinned_input_h2d: true
+
+model:
+  architecture:
+    tactile:
+      observation_encoder:
+        root: ${oc.env:TOUCHWAM_TACTILE_ENCODER_ROOT,./models/touchwam-tactile-encoder}

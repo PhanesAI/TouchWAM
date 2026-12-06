@@ -1,0 +1,41 @@
+# @package _global_
+# TouchWAM base configuration shared by pretraining and post-training entry points.
+# Layering: touchwam/base -> touchwam/{pretrain,posttrain} -> experiment/<stage>/<name>
+defaults:
+  - /train
+  - /touchwam/acceleration
+  - _self_
+  - override /model: touchwam
+
+training:
+  action_backbone_init: pretrained
+  initialize_model_on_cpu: true
+  resume_ckpt_path: null
+  stop_after_steps: null
+
+  learning_rate: 0.0001
+  adam_betas: [0.9, 0.95]
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  lr_min_ratio: 0.01
+  action_lr: null
+  video_lr: null
+  mixed_precision: bf16
+  gradient_accumulation_steps: 1
+  zero_stage: 2
+  offload_optimizer_device: none
+  save_full_states_for_resume: true
+
+  loss_log_csv: true
+  log_flush_every: 50
+  step_timing:
+    enabled: true
+    summary_every: 50
+    mfu: false
+    record_steps: 1000
+
+project:
+  seed: 42
+  wandb: null

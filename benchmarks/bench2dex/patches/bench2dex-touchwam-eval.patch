@@ -1,0 +1,769 @@
+diff --git a/benchmark/tests/test_inference_recorder.py b/benchmark/tests/test_inference_recorder.py
+new file mode 100644
+index 0000000..9ca4088
+--- /dev/null
++++ b/benchmark/tests/test_inference_recorder.py
+@@ -0,0 +1,120 @@
++"""Exercise real CPU encoding without importing Isaac Sim."""
++import importlib.util
++import json
++from pathlib import Path
++
++import h5py
++import imageio.v2 as imageio
++import numpy as np
++import pytest
++
++spec = importlib.util.spec_from_file_location(
++    "inference_recorder", Path(__file__).resolve().parents[2] / "utils/inference_recorder.py"
++)
++recorder_module = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(recorder_module)
++CAMERAS = ["cam_stereo_left", "cam_wrist_left", "cam_wrist_right"]
++
++
++@pytest.fixture
++def configured(monkeypatch):
++    monkeypatch.setenv("DEX2BENCH_RECORD_FORMAT", "mp4")
++    monkeypatch.setenv("DEX2BENCH_RECORD_RES", "0")
++    monkeypatch.setenv("DEX2BENCH_RECORD_STRIDE", "1")
++    monkeypatch.setenv("DEX2BENCH_RECORD_CAMS", ",".join(CAMERAS))
++
++
++def append_frame(recorder, step=0):
++    frames = {}
++    for channel, name in enumerate(CAMERAS):
++        rgb = np.zeros((480, 640, 3), np.uint8)
++        rgb[..., channel] = 150 + step
++        frames[name] = rgb
++    recorder.record_step(
++        np.full(58, step), np.full(54, step + 1),
++        {"box": dict(pose_world=np.arange(7), lin_vel_world=np.arange(3), ang_vel_world=np.zeros(3))},
++        frames,
++    )
++
++
++@pytest.mark.parametrize("success,stride", [(True, 1), (False, 1), (True, 3)])
++def test_mp4_contains_frames_hdf5_contains_only_states(tmp_path, configured, monkeypatch, success, stride):
++    monkeypatch.setenv("DEX2BENCH_RECORD_STRIDE", str(stride))
++    recorder = recorder_module.InferenceRecorder(str(tmp_path), record_all=True)
++    recorder.start_episode(["box"], CAMERAS[::-1], 1, metadata=dict(control_rate_hz=20))
++    for step in range(7):
++        append_frame(recorder, step)
++    # Frames have already been streamed, not accumulated in the HDF5 buffer.
++    assert all(not frames for frames in recorder._ep["cameras"].values())
++    encoder = recorder._video.process
++    path = Path(recorder.finish_episode(success))
++    assert path.parent.name == ("success" if success else "failure")
++    assert encoder.poll() == 0
++    with h5py.File(path) as handle:
++        assert "cameras" not in handle
++        assert set(handle) == {"meta", "robot", "action", "objects"}
++        np.testing.assert_array_equal(handle["robot/qpos"][:, 0], np.arange(7))
++        np.testing.assert_array_equal(handle["action/commanded"][:, 0], np.arange(7) + 1)
++        assert handle["objects/box/pose_world"].shape == (7, 7)
++        video = json.loads(handle["meta/video"][()])
++        assert json.loads(handle["meta/camera_record_format"][()]) == "mp4"
++        assert video["first_control_step"] == 0 and video["control_step_stride"] == stride
++        assert video["frames"] == (7 + stride - 1) // stride
++        assert video["camera_order"] == CAMERAS
++    mp4 = path.with_suffix(".mp4")
++    assert video["bytes"] == mp4.stat().st_size
++    with imageio.get_reader(str(mp4)) as reader:
++        assert reader.count_frames() == video["frames"]
++        assert reader.get_meta_data()["fps"] == pytest.approx(20 / stride, abs=0.01)
++        frame = reader.get_data(0)
++        assert frame.shape == (504, 1920, 3)
++        assert [int(frame[200, x].argmax()) for x in (320, 960, 1600)] == [0, 1, 2]
++    assert not list(tmp_path.rglob("*.partial.*"))
++
++
++@pytest.mark.parametrize("action", ["discard", "abort"])
++def test_discard_and_interrupt_release_encoder(tmp_path, configured, action):
++    recorder = recorder_module.InferenceRecorder(str(tmp_path))
++    recorder.start_episode(["box"], CAMERAS, 1, metadata=dict(control_rate_hz=20))
++    append_frame(recorder)
++    encoder = recorder._video.process
++    if action == "discard":
++        assert recorder.finish_episode(False) is None
++    else:
++        recorder.abort_episode()
++    assert encoder.poll() is not None and recorder._ep is None
++    assert not list(tmp_path.rglob("*.mp4")) and not list(tmp_path.rglob("*.hdf5"))
++
++
++def test_missing_frame_does_not_publish_a_complete_recording(tmp_path, configured):
++    recorder = recorder_module.InferenceRecorder(str(tmp_path), record_all=True)
++    recorder.start_episode([], CAMERAS, 1, metadata=dict(control_rate_hz=20))
++    with pytest.raises(ValueError, match="camera frame"):
++        recorder.record_step(np.zeros(58), np.zeros(54), {}, {})
++    with pytest.raises(RuntimeError, match="frame count"):
++        recorder.finish_episode(True)
++    assert not list(tmp_path.rglob("*.mp4")) and not list(tmp_path.rglob("*.hdf5"))
++
++
++def test_encoder_failure_cannot_publish_hdf5(tmp_path, configured):
++    recorder = recorder_module.InferenceRecorder(str(tmp_path), record_all=True)
++    recorder.start_episode(["box"], CAMERAS, 1, metadata=dict(control_rate_hz=20))
++    append_frame(recorder)
++    recorder._video.process.kill()
++    recorder._video.process.wait()
++    with pytest.raises(RuntimeError, match="encoder failed"):
++        recorder.finish_episode(True)
++    assert not list(tmp_path.rglob("*.mp4")) and not list(tmp_path.rglob("*.hdf5"))
++
++
++@pytest.mark.parametrize("format", ["jpeg", "png"])
++def test_explicit_legacy_image_recording_remains_supported(tmp_path, configured, monkeypatch, format):
++    monkeypatch.setenv("DEX2BENCH_RECORD_FORMAT", format)
++    recorder = recorder_module.InferenceRecorder(str(tmp_path), record_all=True)
++    recorder.start_episode(["box"], CAMERAS, 1)
++    append_frame(recorder)
++    path = Path(recorder.finish_episode(True))
++    with h5py.File(path) as handle:
++        assert "cameras" in handle and "video" not in handle["meta"]
++        assert len(handle[f"cameras/{CAMERAS[0]}/rgb"]) == 1
++    assert not path.with_suffix(".mp4").exists()
+diff --git a/run_policy.py b/run_policy.py
+index f600bb7..575cab2 100644
+--- a/run_policy.py
++++ b/run_policy.py
+@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
+ parser = argparse.ArgumentParser(description="Run a trained ACT, DP, or remote policy in Isaac Sim (infinite loop).")
+ parser.add_argument("--task", type=str, required=True,
+                     help="Path to task YAML (e.g. scenes/06_fruit_bowl_loading.yaml).")
+-parser.add_argument("--policy-type", type=str, default="ACT", choices=["ACT", "DP", "REMOTE", "act", "dp", "remote"],
++parser.add_argument("--policy-type", type=str, default="ACT", choices=["ACT", "DP", "REMOTE", "TOUCHWAM", "act", "dp", "remote", "touchwam"],
+                     help="Policy backend to load. Default: ACT.")
+ parser.add_argument("--policy-name", type=str, default=None,
+                     help="Policy name used in output summaries. Default: derived from ckpt-dir or 'act'.")
+@@ -152,6 +152,12 @@ parser.add_argument("--remote-host", type=str, default="127.0.0.1",
+                     help="Remote policy server host when --policy-type REMOTE.")
+ parser.add_argument("--remote-port", type=int, default=9000,
+                     help="Remote policy server port when --policy-type REMOTE.")
++parser.add_argument("--touchwam-url", default="ws://127.0.0.1:8848",
++                    help="TouchWAM WebSocket model server (local or SSH tunnel).")
++parser.add_argument("--touchwam-assets-dir", default=None,
++                    help="Task86 export directory containing robot.urdf and active_dof_maps.yml.")
++parser.add_argument("--touchwam-smoke-hold", action="store_true",
++                    help="Validate RGB/FK/IK/control without model weights by holding the observed pose.")
+ AppLauncher.add_app_launcher_args(parser)
+ add_logging_arguments(parser)
+ args_cli = parser.parse_args()
+@@ -582,6 +588,21 @@ def _load_remote_policy(args: argparse.Namespace):
+ 
+ def _load_policy(args: argparse.Namespace):
+     policy_type_upper = args.policy_type.upper()
++    if policy_type_upper == "TOUCHWAM":
++        from pathlib import Path
++
++        touchwam_root = Path(os.environ.get(
++            "TOUCHWAM_EVAL_ROOT", Path(__file__).resolve().parents[1] / "TouchWAM"
++        )).resolve(strict=True)
++        if not (touchwam_root / "benchmarks/bench2dex/policy.py").is_file():
++            raise ValueError("TOUCHWAM_EVAL_ROOT must contain the Bench2Dex policy adapter")
++        sys.path.insert(0, str(touchwam_root))
++        from benchmarks.bench2dex.policy import TouchWAMPolicy
++
++        assets = args.touchwam_assets_dir or args.ckpt_dir
++        if not assets:
++            raise ValueError("TOUCHWAM requires --touchwam-assets-dir or --ckpt-dir")
++        return TouchWAMPolicy(assets, url=args.touchwam_url, smoke_hold=args.touchwam_smoke_hold)
+     if policy_type_upper == "DP":
+         return _load_dp_policy(args)
+     if policy_type_upper == "ACT":
+@@ -789,6 +810,16 @@ def _build_remote_policy_obs(
+                 return frame.rgb
+         return np.zeros((_IMG_H, _IMG_W, 3), dtype=np.uint8)
+ 
++    joint_action = _split_legacy_joint_action(qpos)
++    joint_action["joint_names"] = (
++        list(_active_dof_info.active_joint_names) if _active_dof_info is not None else list(robot_art.joint_names)
++    )
++    if args_cli.policy_type.upper() == "TOUCHWAM":
++        for camera_id in ("cam_stereo_left", "cam_wrist_left", "cam_wrist_right"):
++            frame = frames.get(camera_id)
++            if frame is None or frame.rgb is None:
++                raise ValueError(f"TouchWAM requires live RGB camera {camera_id}")
++
+     observation = {
+         "observation": {
+             "head_camera": {"rgb": _frame_rgb("cam_overhead")},
+@@ -802,7 +833,8 @@ def _build_remote_policy_obs(
+             "cam_stereo_left": {"rgb": _frame_rgb("cam_stereo_left", "cam_overhead")},
+             "cam_stereo_right": {"rgb": _frame_rgb("cam_stereo_right", "cam_overhead")},
+         },
+-        "joint_action": _split_legacy_joint_action(qpos),
++        "joint_action": joint_action,
++        "robot_key": args_cli.resolved_robot_key,
+         "pointcloud": None,
+         "language": instruction or "",
+     }
+@@ -822,7 +854,9 @@ def _refresh_observation_joint_state(
+         refreshed["agent_pos"] = qpos
+         return refreshed
+ 
+-    refreshed["joint_action"] = _split_legacy_joint_action(qpos)
++    refreshed["joint_action"] = {
++        **obs.get("joint_action", {}), **_split_legacy_joint_action(qpos)
++    }
+     return refreshed
+ 
+ 
+@@ -977,6 +1011,21 @@ def _run_episode(
+     )
+     print(f"[ep {episode_idx}] Camera rig IDs: {camera_rig.camera_ids}", flush=True)
+ 
++    tactile_rig = None
++    if getattr(policy, "requires_tactile", False):
++        from collector.tacmap_rig import TacMapRig, build_tacmap_raycast_targets
++
++        tactile_targets, tactile_body_types = build_tacmap_raycast_targets(
++            runtime.get("object_prim_paths", {}), runtime.get("object_body_types", {})
++        )
++        tactile_rig = TacMapRig(
++            robot_key=robot_key,
++            object_prim_paths=tactile_targets,
++            object_body_types=tactile_body_types,
++            robot_prim_path=str(runtime.get("robot_pose", {}).get("prim_path", "/World/Objects/GlobalRobot")),
++        )
++        print(f"[TouchWAM] Live tactile sites: {tactile_rig.site_names}; native resolution={tactile_rig.image_size}", flush=True)
++
+     _log_memory(f"ep {episode_idx} before initialize_scene_runtime_state/sim.reset", args.device)
+     try:
+         groups, controlled_articulations, _, _, articulation_hold_targets = (
+@@ -991,6 +1040,8 @@ def _run_episode(
+             )
+         )
+     except Exception:
++        if tactile_rig is not None:
++            tactile_rig.close()
+         if camera_rig is not None:
+             camera_rig.close()
+             camera_rig = None
+@@ -1001,6 +1052,8 @@ def _run_episode(
+     robot_art = groups.robot_articulation
+     if robot_art is None:
+         print("[WARN] No robot articulation found - skipping episode.")
++        if tactile_rig is not None:
++            tactile_rig.close()
+         if camera_rig is not None:
+             camera_rig.close()
+             camera_rig = None
+@@ -1036,6 +1089,8 @@ def _run_episode(
+ 
+     camera_rig.set_robot_articulation(robot_art)
+     camera_rig.initialize_after_reset()
++    if tactile_rig is not None:
++        tactile_rig.initialize_after_reset(robot_art)
+ 
+     # Reindex active DOF info to match the runtime joint order from Isaac Sim.
+     # The URDF parse order may differ from the articulation joint order.
+@@ -1160,7 +1215,16 @@ def _run_episode(
+             object_ids,
+             camera_rig.camera_ids,
+             episode_idx=episode_idx,
++            joint_names=list(robot_art.joint_names),
++            action_names=(
++                list(_active_dof_info.active_joint_names)
++                if _active_dof_info is not None else list(robot_art.joint_names)
++            ) if args.policy_type.upper() == "TOUCHWAM" else None,
+             metadata={
++                "robot_key": robot_key,
++                "instruction": task_instruction,
++                "control_rate_hz": 20,
++                "camera_record_stride": _recorder._stride,
+                 "scene_generalization_sample": relativize_sample_paths(
+                     dict(scene_generalization_sample or {})
+                 ),
+@@ -1177,6 +1241,12 @@ def _run_episode(
+ 
+     frames = None
+     obs = None
++    _skipped_camera_steps = 0
++    _skipped_since_render = False
++    # Warm up the renderer across boundary renders after skipped camera steps so
++    # temporal anti-aliasing / lighting settles to match rendering every step
++    # (3 renders by default; override via TOUCHWAM_BOUNDARY_RENDERS).
++    _boundary_renders = max(1, int(os.environ.get("TOUCHWAM_BOUNDARY_RENDERS", "3")))
+     # Metric state is sampled after a physics step.  That is exactly the state
+     # consumed by policy observation at the start of the next step, so cache it
+     # rather than issuing a second qpos GPU→CPU transfer.
+@@ -1198,9 +1268,42 @@ def _run_episode(
+             # deliberately here (rather than after every physics step): this
+             # frame represents the state reached by the preceding physics
+             # step, exactly the state used for this policy observation.
+-            if step % POLICY_STRIDE == 0:
++            # Chunk-boundary observation: a policy that still holds actions from its last
++            # inference does not read this step's images, so the cameras are not rendered.
++            # Joint state and tactile samples are still refreshed every 20Hz step, and physics,
++            # action execution and success checks are unchanged. Recording needs every frame.
++            _needs_cameras = (
++                _last_obs is None
++                or not rgb_ok
++                or _recorder is not None
++                or args.render_every_physics_step
++                or getattr(policy, "needs_camera_observation", lambda: True)()
++            )
++            if step % POLICY_STRIDE == 0 and not _needs_cameras:
++                obs = _refresh_observation_joint_state(
++                    _last_obs,
++                    robot_art,
++                    robot_state=_latest_metric_robot_state,
++                )
++                if tactile_rig is not None:
++                    # A request carries only the last few 20Hz tactile frames; the policy says
++                    # whether this step is one of them. Other steps are not sampled.
++                    if getattr(policy, "needs_tactile_observation", lambda: True)():
++                        obs["tactile"] = tactile_rig.capture(dt=physics_dt * POLICY_STRIDE)
++                    else:
++                        obs["tactile"] = None
++                    obs["tactile_timestamp_s"] = step * physics_dt
++                _last_obs = obs
++                _skipped_camera_steps += 1
++                _skipped_since_render = True
++            elif step % POLICY_STRIDE == 0:
+                 if not args.render_every_physics_step:
+                     _render_camera_sample(sim, camera_rig)
++                    # After skipped steps the renderer's temporal history is stale; extra
++                    # renders (TOUCHWAM_BOUNDARY_RENDERS, default 3 in total) let it settle.
++                    for _ in range(_boundary_renders - 1 if _skipped_since_render else 0):
++                        sim.render()
++                _skipped_since_render = False
+                 frames = _capture_complete_camera_set(camera_rig, sim, physics_dt)
+                 if rgb_ok:
+                     if getattr(policy, "uses_raw_observation", False):
+@@ -1218,6 +1321,9 @@ def _run_episode(
+                             robot_state=_latest_metric_robot_state,
+                         )
+                     if obs is not None:
++                        if tactile_rig is not None:
++                            obs["tactile"] = tactile_rig.capture(dt=physics_dt * POLICY_STRIDE)
++                            obs["tactile_timestamp_s"] = step * physics_dt
+                         _last_obs = obs
+             elif _last_obs is not None and rgb_ok:
+                 _last_obs = _refresh_observation_joint_state(
+@@ -1536,6 +1642,8 @@ def _run_episode(
+         print(f"[ep {episode_idx}] Episode stopped because simulation_app is no longer running.", flush=True)
+ 
+     try:
++        if tactile_rig is not None:
++            tactile_rig.close()
+         if _contact_reader is not None:
+             _contact_reader.close()
+     except Exception as exc:
+@@ -1560,7 +1668,7 @@ def _run_episode(
+     if _recorder is not None:
+         _path = _recorder.finish_episode(_success)
+         if _path is not None:
+-            print(f"[ep {episode_idx}] Recorded successful episode to {_path}", flush=True)
++            print(f"[ep {episode_idx}] Recorded {'successful' if _success else 'failed'} episode to {_path}", flush=True)
+ 
+     _log_memory(f"ep {episode_idx} after episode cleanup", args.device)
+     return episode_result
+@@ -1615,6 +1723,9 @@ def main() -> None:
+         # cam_overhead and cam_chest are excluded regardless of policy type.
+         collect_cfg.cameras = [c for c in collect_cfg.cameras
+                                if c.camera_id in _DEFAULT_INFERENCE_CAMERAS]
++        if args_cli.policy_type.upper() == "TOUCHWAM":
++            collect_cfg.cameras = [c for c in collect_cfg.cameras
++                                   if c.camera_id in {"cam_stereo_left", "cam_wrist_left", "cam_wrist_right"}]
+         collect_cfg_by_robot = {default_robot_key: collect_cfg}
+         print(f"[init] Collect config: {collect_cfg_path}", flush=True)
+         print(f"[init] Camera robot profile: {default_robot_key}", flush=True)
+@@ -1786,8 +1897,10 @@ def main() -> None:
+                 enable_ccd=True,
+                 enable_stabilization=True,
+                 bounce_threshold_velocity=0.01,
+-                gpu_max_rigid_contact_count=2**23,
+-                gpu_max_rigid_patch_count=2**22,
++                # Single-scene evaluation may share a 24 GiB GPU with a policy.
++                # Override allocation capacity only; solver settings stay unchanged.
++                gpu_max_rigid_contact_count=int(os.environ.get("BENCH2DEX_PHYSX_CONTACTS", 2**23)),
++                gpu_max_rigid_patch_count=int(os.environ.get("BENCH2DEX_PHYSX_PATCHES", 2**22)),
+             ),
+         )
+         sim = sim_utils.SimulationContext(sim_cfg)
+@@ -2079,6 +2192,29 @@ def main() -> None:
+                 task_instruction=task.get("description", ""),
+             )
+             if result is not None:
++                if args_cli.policy_type.upper() == "TOUCHWAM":
++                    import json as _json_touchwam
++                    _adapter_report = {
++                        "episode_index": episode_idx,
++                        "smoke_hold": policy.smoke_hold,
++                        "policy_steps": policy.t,
++                        "observation_stride": getattr(policy, "observation_stride", "step"),
++                        "model_requests": getattr(policy, "server_requests", policy.t),
++                        "model_wait_s": round(sum(getattr(policy, "request_seconds", [])), 2),
++                        "model_first_requests_s": list(getattr(policy, "request_seconds", [])[:3]),
++                        "tactile": policy.tactile_diagnostics,
++                        "ik_failed_arm_targets": policy.kinematics.ik_failures,
++                        "ik_projected_arm_targets": policy.kinematics.projected_arm_targets,
++                        "model_url": args_cli.touchwam_url,
++                        "robot_constraint_violation": result.robot_constraint_violation,
++                        "max_joint_limit_excess_rad": result.max_joint_limit_excess_rad,
++                        "finger_joint_limit_saturation_step_rate": result.finger_joint_limit_saturation_step_rate,
++                    }
++                    print(f"[TouchWAM] {_adapter_report}", flush=True)
++                    if _output_dir is not None:
++                        (_output_dir / f"touchwam_episode_{episode_idx:04d}.json").write_text(
++                            _json_touchwam.dumps(_adapter_report, indent=2), encoding="utf-8"
++                        )
+                 compact_result = _compact_episode_result(result)
+                 _all_results.append(compact_result)
+                 if _append_episode_result is not None and _output_dir is not None and _policy_name is not None:
+@@ -2137,5 +2273,8 @@ if __name__ == "__main__":
+         print(f"[run_policy] FATAL ERROR: {_exc}", flush=True)
+         _tb.print_exc()
+     finally:
++        _recorder = getattr(args_cli, "_recorder", None)
++        if _recorder is not None:
++            _recorder.abort_episode()
+         simulation_app.close()
+         os._exit(_exit_code)
+diff --git a/utils/inference_recorder.py b/utils/inference_recorder.py
+index fdc2d72..798b969 100644
+--- a/utils/inference_recorder.py
++++ b/utils/inference_recorder.py
+@@ -1,12 +1,16 @@
+ """Lightweight HDF5 recorder for policy inference episodes.
+ 
+ Saves episodes to success/ (and failure/ when record_all=True) subdirectories.
+-Low-bitrate JPG camera frames, object poses/velocities, joint qpos, and actions are stored.
++Object poses/velocities, joint qpos, and actions are stored. MP4 mode streams
++RGB straight to H.264 and stores only video metadata in HDF5. Legacy JPEG/PNG
++recordings remain supported for callers that need individual source frames.
+ Directory is cleared at construction time so each run starts fresh unless
+ ``clear=False`` is passed for chunked evaluation append mode.
+ 
+ Tune with env vars (defaults are tiny for fast review, not quality):
+   DEX2BENCH_RECORD_RES=240    # image max dimension in pixels
++  DEX2BENCH_RECORD_FORMAT=png # optional lossless source (default jpeg); RES=0 keeps native size
++  DEX2BENCH_RECORD_FORMAT=mp4 # stream video; no image datasets in HDF5
+   DEX2BENCH_RECORD_JPEG=25    # JPEG quality 1-100
+   DEX2BENCH_RECORD_STRIDE=3   # record every N policy steps (1=20fps, 3≈7fps)
+   DEX2BENCH_RECORD_CAMS=cam_overhead,cam_wrist_right  # comma-separated camera ids (empty=all)
+@@ -18,6 +22,9 @@ import json
+ import logging
+ import os
+ import shutil
++import subprocess
++import tempfile
++from pathlib import Path
+ from typing import Any, Dict, List
+ 
+ import numpy as np
+@@ -26,6 +33,105 @@ import numpy as np
+ logger = logging.getLogger(__name__)
+ 
+ 
++class _StreamingMP4:
++    """Bounded-memory CPU encoder; a final filename is published only on success."""
++
++    def __init__(self, directory, cameras, fps, max_dimension):
++        if not cameras or not np.isfinite(fps) or fps <= 0:
++            raise ValueError("MP4 recording requires cameras and a positive control rate")
++        self.cameras = list(cameras)
++        self.fps = fps
++        self.max_dimension = max_dimension
++        self.frames = 0
++        self.path = None
++        self.process = None
++        self.stderr = None
++        self.directory = directory
++        self.sizes = None
++
++    def append(self, camera_frames):
++        import cv2
++        import imageio_ffmpeg
++
++        images = []
++        for camera in self.cameras:
++            rgb = camera_frames.get(camera)
++            if (rgb is None or rgb.ndim != 3 or rgb.shape[2] < 3
++                    or rgb.dtype != np.uint8 or not rgb.size):
++                raise ValueError(f"Missing or invalid MP4 camera frame: {camera}")
++            rgb = rgb[..., :3]
++            h, w = rgb.shape[:2]
++            if self.max_dimension and max(h, w) > self.max_dimension:
++                scale = self.max_dimension / max(h, w)
++                rgb = cv2.resize(rgb, (max(1, int(w * scale)), max(1, int(h * scale))))
++            images.append(rgb)
++        sizes = [im.shape[:2] for im in images]
++        if self.sizes is None:
++            self.sizes = sizes
++            tile_h, tile_w = np.max(sizes, axis=0).tolist()
++            self.tile_h, self.tile_w = tile_h + tile_h % 2, tile_w + tile_w % 2
++            self.width, self.height = self.tile_w * len(images), self.tile_h + 24
++            fd, self.path = tempfile.mkstemp(prefix=".recording_", suffix=".partial.mp4", dir=self.directory)
++            os.close(fd)
++            self.stderr = tempfile.TemporaryFile()
++            self.process = subprocess.Popen([
++                imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y",
++                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{self.width}x{self.height}",
++                "-r", str(self.fps), "-i", "pipe:0", "-an", "-c:v", "libx264",
++                "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "fast", "-crf", "18",
++                "-movflags", "+faststart", self.path,
++            ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.stderr)
++        elif sizes != self.sizes:
++            raise ValueError("Camera resolution changed during MP4 recording")
++        canvas = np.full((self.height, self.width, 3), 24, dtype=np.uint8)
++        for j, (camera, rgb) in enumerate(zip(self.cameras, images)):
++            h, w = rgb.shape[:2]
++            canvas[24:24 + h, j * self.tile_w:j * self.tile_w + w] = rgb
++            cv2.putText(canvas, camera.removeprefix("cam_"), (j * self.tile_w + 4, 17),
++                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
++        try:
++            self.process.stdin.write(canvas.tobytes())
++        except BrokenPipeError as exc:
++            raise RuntimeError("MP4 encoder exited while writing frames") from exc
++        self.frames += 1
++
++    def finish(self):
++        if self.process is None or not self.frames:
++            raise RuntimeError("MP4 recording has no frames")
++        try:
++            self.process.stdin.close()
++        except BrokenPipeError:
++            pass
++        code = self.process.wait(timeout=60)
++        if code or not Path(self.path).stat().st_size:
++            self.stderr.seek(0)
++            raise RuntimeError(f"MP4 encoder failed ({code}): {self.stderr.read().decode(errors='replace')}")
++        return dict(frames=self.frames, fps=self.fps, width=self.width, height=self.height,
++                    duration_s=self.frames / self.fps, camera_order=self.cameras,
++                    bytes=Path(self.path).stat().st_size, codec="h264", crf=18)
++
++    def abort(self):
++        if self.process is not None:
++            if self.process.poll() is None:
++                # No final video is wanted on abort; do not wait for an encoder
++                # blocked on stdin to react to a graceful termination signal.
++                self.process.kill()
++            try:
++                self.process.wait(timeout=5)
++            except subprocess.TimeoutExpired:
++                self.process.kill()
++                self.process.wait()
++            if self.process.stdin is not None:
++                try:
++                    self.process.stdin.close()
++                except (BrokenPipeError, OSError):
++                    pass
++        if self.stderr is not None:
++            self.stderr.close()
++        if self.path is not None:
++            Path(self.path).unlink(missing_ok=True)
++
++
+ class InferenceRecorder:
+     """Record per-episode data and write HDF5 to success/ (and failure/ when record_all)."""
+ 
+@@ -42,16 +148,20 @@ class InferenceRecorder:
+             os.makedirs(self._failure_dir, exist_ok=True)
+         self._dir = record_dir
+         self._ep: Dict[str, Any] | None = None
++        self._video = None
+ 
+         self._img_res = int(os.environ.get("DEX2BENCH_RECORD_RES", 240))
+         self._jpg_quality = int(os.environ.get("DEX2BENCH_RECORD_JPEG", 25))
++        self._image_format = os.environ.get("DEX2BENCH_RECORD_FORMAT", "jpeg").lower()
++        if self._image_format not in ("jpeg", "png", "mp4") or self._img_res < 0:
++            raise ValueError("RECORD_FORMAT must be jpeg/png/mp4 and RECORD_RES must be nonnegative")
+         self._stride = max(1, int(os.environ.get("DEX2BENCH_RECORD_STRIDE", 3)))
+         _cam_filter = os.environ.get("DEX2BENCH_RECORD_CAMS", "").strip()
+-        self._cam_ids = set(c.strip() for c in _cam_filter.split(",") if c.strip()) if _cam_filter else None
++        self._cam_ids = list(dict.fromkeys(c.strip() for c in _cam_filter.split(",") if c.strip())) if _cam_filter else None
+ 
+         self._step = 0
+         logger.info(
+-            "Inference recorder: dir=%s record_all=%s clear=%s res=%spx jpeg=%s stride=%s cams=%s",
++            "Inference recorder: dir=%s record_all=%s clear=%s res=%spx jpeg=%s stride=%s cams=%s format=%s",
+             record_dir,
+             record_all,
+             clear,
+@@ -59,6 +169,7 @@ class InferenceRecorder:
+             self._jpg_quality,
+             self._stride,
+             sorted(self._cam_ids) if self._cam_ids else "all",
++            self._image_format,
+         )
+ 
+     # ------------------------------------------------------------------
+@@ -66,9 +177,13 @@ class InferenceRecorder:
+                       episode_idx: int = -1, *, joint_names: List[str] | None = None,
+                       action_names: List[str] | None = None,
+                       metadata: Dict[str, Any] | None = None) -> None:
++        self.abort_episode()
+         self._step = 0
+         self._episode_idx = episode_idx
+-        _cam_ids = [c for c in camera_ids if self._cam_ids is None or c in self._cam_ids]
++        _cam_ids = self._cam_ids or list(camera_ids)
++        if self._image_format == "mp4" and not set(_cam_ids).issubset(camera_ids):
++            raise ValueError("Configured MP4 cameras are absent from the simulator")
++        _cam_ids = [c for c in _cam_ids if c in camera_ids]
+         self._ep = {
+             "obj_ids": list(object_ids),
+             "qpos": [],
+@@ -86,6 +201,14 @@ class InferenceRecorder:
+             },
+             "cameras": {cid: [] for cid in _cam_ids},
+         }
++        self._ep["metadata"].update(camera_record_format=self._image_format,
++                                    camera_record_max_dimension=self._img_res,
++                                    camera_record_jpeg_quality=self._jpg_quality,
++                                    camera_record_stride=self._stride)
++        if self._image_format == "mp4":
++            self._ep["metadata"].pop("camera_record_jpeg_quality", None)
++            rate = float(self._ep["metadata"].get("control_rate_hz", 20))
++            self._video = _StreamingMP4(self._dir, _cam_ids, rate / self._stride, self._img_res)
+ 
+     # ------------------------------------------------------------------
+     def record_step(
+@@ -138,7 +261,7 @@ class InferenceRecorder:
+     def finish_episode(self, success: bool) -> str | None:
+         """Write HDF5 to success/ or (if record_all) failure/ subdirectory.  Returns path or None."""
+         if self._ep is None or len(self._ep.get("qpos", [])) == 0:
+-            self._ep = None
++            self.abort_episode()
+             return None
+         # Decide target subdirectory
+         if success:
+@@ -146,13 +269,35 @@ class InferenceRecorder:
+         elif self._record_all:
+             target_dir = self._failure_dir
+         else:
+-            self._ep = None
++            self.abort_episode()
+             return None
+         path = self._episode_path(target_dir)
+-        self._write(path)
+-        self._ep = None
++        temporary = Path(path).with_suffix(".partial.hdf5")
++        try:
++            if self._video is not None:
++                expected = (len(self._ep["qpos"]) + self._stride - 1) // self._stride
++                if self._video.frames != expected:
++                    raise RuntimeError("Video frame count does not match recorded control steps")
++                info = self._video.finish()
++                video_path = Path(path).with_suffix(".mp4")
++                os.replace(self._video.path, video_path)
++                self._ep["metadata"]["video"] = dict(
++                    info, file=video_path.name, first_control_step=0, control_step_stride=self._stride,
++                )
++            self._write(str(temporary))
++            temporary.replace(path)
++        finally:
++            temporary.unlink(missing_ok=True)
++            self.abort_episode()
+         return path
+ 
++    def abort_episode(self):
++        """Release only this recorder's encoder and unfinished temporary video."""
++        if self._video is not None:
++            self._video.abort()
++            self._video = None
++        self._ep = None
++
+     # ------------------------------------------------------------------
+     # Internal helpers
+     # ------------------------------------------------------------------
+@@ -160,20 +305,27 @@ class InferenceRecorder:
+         if self._episode_idx >= 0:
+             stem = f"episode_{self._episode_idx:06d}"
+             path = os.path.join(target_dir, f"{stem}.hdf5")
+-            if not os.path.exists(path):
++            if not os.path.exists(path) and not Path(path).with_suffix(".mp4").exists():
+                 return path
+ 
+             suffix = 1
+             while True:
+                 path = os.path.join(target_dir, f"{stem}_dup{suffix:03d}.hdf5")
+-                if not os.path.exists(path):
++                if not os.path.exists(path) and not Path(path).with_suffix(".mp4").exists():
+                     return path
+                 suffix += 1
+ 
+         existing = len([f for f in os.listdir(target_dir) if f.endswith(".hdf5")])
+-        return os.path.join(target_dir, f"episode_{existing:06d}.hdf5")
++        while True:
++            path = os.path.join(target_dir, f"episode_{existing:06d}.hdf5")
++            if not os.path.exists(path) and not Path(path).with_suffix(".mp4").exists():
++                return path
++            existing += 1
+ 
+     def _append_camera_frames(self, camera_frames: Dict[str, np.ndarray | None]) -> None:
++        if self._video is not None:
++            self._video.append(camera_frames)
++            return
+         import cv2
+ 
+         res = self._img_res
+@@ -181,14 +333,17 @@ class InferenceRecorder:
+             rgb = camera_frames.get(cid)
+             if rgb is not None:
+                 h, w = rgb.shape[:2]
+-                if max(h, w) > res:
++                if res and max(h, w) > res:
+                     scale = res / max(h, w)
+                     rgb = cv2.resize(rgb, (int(w * scale), int(h * scale)),
+                                      interpolation=cv2.INTER_LINEAR)
+-                _, jpg = cv2.imencode(
+-                    '.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
+-                    [cv2.IMWRITE_JPEG_QUALITY, self._jpg_quality],
++                ok, jpg = cv2.imencode(
++                    '.png' if self._image_format == 'png' else '.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
++                    [cv2.IMWRITE_PNG_COMPRESSION, 1] if self._image_format == 'png'
++                    else [cv2.IMWRITE_JPEG_QUALITY, self._jpg_quality],
+                 )
++                if not ok:
++                    raise RuntimeError(f"Failed to encode recorded camera {cid}")
+                 self._ep["cameras"][cid].append(jpg.tobytes())
+             else:
+                 self._ep["cameras"][cid].append(b'')
+@@ -242,6 +397,8 @@ class InferenceRecorder:
+                             f"{oid}/qvel",
+                             data=np.array(obj_data["qvel"], dtype=np.float32),
+                         )
++            if self._image_format == "mp4":
++                return  # Pixels live only in the sibling MP4, never in HDF5.
+             cam_grp = hf.create_group("cameras")
+             for cid, jpgs in self._ep["cameras"].items():
+                 cg = cam_grp.create_group(cid)
+diff --git a/utils/replay_support.py b/utils/replay_support.py
+index d42ea0d..a0d8077 100644
+--- a/utils/replay_support.py
++++ b/utils/replay_support.py
+@@ -28,7 +28,14 @@ def _encode_camera_rgb_jpeg(image: np.ndarray) -> np.ndarray:
+     if rgb.shape[-1] > 3:
+         rgb = rgb[..., :3]
+     bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+-    ok, buf = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, _CAMERA_RGB_JPEG_QUALITY])
++    image_format = os.environ.get("DEX2BENCH_REPLAY_FORMAT", "jpeg").lower()
++    if image_format not in ("png", "jpeg"):
++        raise ValueError("DEX2BENCH_REPLAY_FORMAT must be png or jpeg")
++    ok, buf = cv2.imencode(
++        ".png" if image_format == "png" else ".jpg", bgr,
++        [cv2.IMWRITE_PNG_COMPRESSION, 1] if image_format == "png"
++        else [cv2.IMWRITE_JPEG_QUALITY, _CAMERA_RGB_JPEG_QUALITY],
++    )
+     if not ok:
+         raise RuntimeError("Failed to JPEG-encode RGB camera frame.")
+     return np.frombuffer(buf, dtype=np.uint8).copy()
+@@ -171,8 +178,12 @@ def _mark_camera_modalities(f: h5py.File, *, has_rgb: bool, has_depth: bool) ->
+     meta_grp = f.require_group("meta")
+     if has_rgb:
+         _upsert_scalar_dataset(meta_grp, "has_rgb", True)
+-        _upsert_scalar_dataset(meta_grp, "rgb_encoding", "jpeg")
+-        _upsert_scalar_dataset(meta_grp, "rgb_jpeg_quality", _CAMERA_RGB_JPEG_QUALITY)
++        image_format = os.environ.get("DEX2BENCH_REPLAY_FORMAT", "jpeg").lower()
++        _upsert_scalar_dataset(meta_grp, "rgb_encoding", image_format)
++        if image_format == "jpeg":
++            _upsert_scalar_dataset(meta_grp, "rgb_jpeg_quality", _CAMERA_RGB_JPEG_QUALITY)
++        elif "rgb_jpeg_quality" in meta_grp:
++            del meta_grp["rgb_jpeg_quality"]
+     if has_depth:
+         _upsert_scalar_dataset(meta_grp, "has_depth", True)
+ 

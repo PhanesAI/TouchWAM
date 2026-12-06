@@ -1,0 +1,26 @@
+# Bench2Dex tasks (a per-task native v3 release built by scripts/data/bench2dex/build_pertask.py) for the phase-2 TouchWAM model: relative or absolute
+# end-effector actions with quantile tables, frame-aligned touch (touchwam/data/bench2dex_phase2.py).
+# stats_path: written by `python -m touchwam.data.bench2dex_phase2 stats` for the chosen action_space.
+# text_cache_dir is supplied by the posttrain recipe (required).
+type: bench2dex_touchwam_phase2
+manifest_path: ???
+stats_path: ???
+action_space: ???
+# Hand slots: release = the release's unify map (Sharpa named slots, other hands front-aligned);
+# named = anatomical slots + direction signs of touchwam/data/bench2dex_hand_slots.json (the unify
+# maps must then be the named map: python -m touchwam.data.bench2dex_phase2 stats --print-map ...).
+hand_slots: release
+seed: 42
+height: 384
+width: 320
+normalize_mode: quantile
+source_kind: robot
+expected_modalities: [video_action_tactile]
+action_mode: eef
+unify_action: true
+unify_action_map: [0-8, 10-12, 14-26, 28-31, 34-42, 44-46, 48-60, 62-65]
+unify_state_map: [0-8, 10-12, 14-26, 28-31, 34-42, 44-46, 48-60, 62-65]
+# One task of the release for a per-task model (statistics pooled over the release's train split).
+task_name: null
+# Optional copy of the raw HDF5 tree (e.g. /dev/shm); files must keep the published size and mtime.
+source_root: null

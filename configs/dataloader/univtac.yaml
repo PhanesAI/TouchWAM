@@ -1,0 +1,31 @@
+# One UniVTAC task as LeRobot v2.1 (single Franka, top and wrist RGB, two-face tactile RGB, 10 Hz).
+# Reader: touchwam/data/univtac.py.
+# scripts/data/prepare_univtac.py writes the statistics; rerun it when the data, URDF, seed or split change.
+type: univtac
+data_root: ${oc.env:UNIVTAC_DATA_ROOT,./data}
+task: insert_hole
+dataset_dir: ${.data_root}/univtac_${.task}
+normalization_stats_path: ${.data_root}/stats/${.task}/normalization_stats.json
+urdf_path: ${.data_root}/panda.urdf
+ee_link: panda_hand
+gripper_closed: 0.0
+gripper_open: 0.039
+action_mode: eef
+unify_action: true
+unify_action_map: ["34-43"]
+unify_state_map: null
+normalize_mode: min-max
+num_frames: 33
+video_stride: 4
+window_stride: 1
+height: 384
+width: 448
+modality: visuotactile
+source_kind: robot
+expected_modalities: [video_action_tactile]
+multiview: true
+target_camera: observation.images.top
+camera_layout: [observation.images.top, __missing_left_wrist__, observation.images.wrist_l]
+train_ratio: 0.9
+seed: ${project.seed}
+tactile_spec: ${model.architecture.tactile}

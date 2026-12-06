@@ -1,0 +1,34 @@
+{
+  "schema": "touchwam_text_rules_v1",
+  "name": "single_arm_gripper_v1",
+  "description": "Single-arm robots have one gripper: the captions' arm side (left/right/both gripper, left/right arm) is replaced by 'the gripper'. Scene words such as 'left side' or 'right door' are not touched.",
+  "rules": [
+    {
+      "name": "interndata_franka",
+      "source": "interndata",
+      "bucket_regex": "^[^/]+/franka/",
+      "substitutions": [
+        ["\\bBoth grippers\\b", "The gripper"],
+        ["\\bboth grippers\\b", "the gripper"],
+        ["\\s+(?:in|of|on) the (?:left|right) arm\\b", ""],
+        ["\\b([Tt]he) (?:left|right) (gripper|arm)\\b", "\\1 \\2"],
+        ["^(?:Left|Right) (gripper|arm)\\b", "The \\1"],
+        ["\\b(?:left|right) (gripper|arm)\\b", "the \\1"]
+      ],
+      "must_not_remain": ["(?i)\\b(?:left|right|both)\\s+(?:grippers?|arms?)\\b"]
+    },
+    {
+      "name": "droid",
+      "source": "droid",
+      "bucket_regex": ".*",
+      "substitutions": [
+        ["\\bBoth grippers\\b", "The gripper"],
+        ["\\bboth grippers\\b", "the gripper"],
+        ["\\b([Tt]he) (?:left|right) gripper\\b", "\\1 gripper"],
+        ["^(?:Left|Right) gripper\\b", "The gripper"],
+        ["\\b(?:left|right) gripper\\b", "the gripper"]
+      ],
+      "must_not_remain": ["(?i)\\b(?:left|right|both)\\s+grippers?\\b"]
+    }
+  ]
+}

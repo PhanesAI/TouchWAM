@@ -1,0 +1,33 @@
+{
+  "schema": "touchwam_region_layout_v2",
+  "registry": "touchwam_regions_67_v3",
+  "name": "univtac_isaac51_gripper",
+  "surfaces": [
+    {
+      "native_key": "observation.images.tactile_a",
+      "native_name": "left_tactile",
+      "region": "right.gripper.jaw_a.surface",
+      "sensor": "univtac_isaac51",
+      "representation": "univtac_rgb_marker_v1",
+      "units": "uint8_rgb",
+      "native_shape": [
+        240,
+        320
+      ],
+      "mapping_note": "Single-arm convention: map this gripper to the canonical right arm. Native left_tactile/right_tactile are A/B faces of this ONE gripper. RGB is optical appearance, not pressure or indentation."
+    },
+    {
+      "native_key": "observation.images.tactile_b",
+      "native_name": "right_tactile",
+      "region": "right.gripper.jaw_b.surface",
+      "sensor": "univtac_isaac51",
+      "representation": "univtac_rgb_marker_v1",
+      "units": "uint8_rgb",
+      "native_shape": [
+        240,
+        320
+      ],
+      "mapping_note": "Single-arm convention: map this gripper to the canonical right arm. Native left_tactile/right_tactile are A/B faces of this ONE gripper. RGB is optical appearance, not pressure or indentation."
+    }
+  ]
+}

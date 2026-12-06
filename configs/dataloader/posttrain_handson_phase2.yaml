@@ -1,0 +1,25 @@
+# Raw world-palm commands -> chunk-start relative poses, 30 Hz.
+# The static simulation-world frame is retained; no guessed robot-base transform.
+type: handson_phase2
+data_root: ${oc.env:HANDSON_DATA_ROOT,./data/handson}
+action_stats_path: ${oc.env:HANDSON_ACTION_STATS,./data/handson/phase2_normalization_stats.json}
+seed: 42
+height: 384
+width: 320
+normalize_mode: quantile
+window_stride: 1
+horizon: 32
+video_stride: 4
+source_kind: robot
+expected_modalities: [video_action]
+action_mode: eef_base_delta
+unify_action: true
+unify_action_map: [0-8, 10-12, 14-26, 28-31, 34-42, 44-46, 48-60, 62-65]
+unify_state_map: [0-8, 10-12, 14-26, 28-31, 34-42, 44-46, 48-60, 62-65]
+image_resize_mode: letterbox
+language_mode: train
+language_seed: 42
+text_cache_dir: ???
+# Cache identity must match this publication, window order, pixels and encoder.
+frame_cache_dir: null
+latent_cache_dir: null

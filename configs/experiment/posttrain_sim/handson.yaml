@@ -1,0 +1,34 @@
+# @package _global_
+# HandsOn dexterous manipulation fine-tuning of TouchWAM (relative EEF poses + absolute finger joints).
+defaults:
+  - /touchwam/posttrain
+  - override /dataloader: posttrain_handson_phase2
+  - _self_
+
+training:
+  finetune_ckpt_path: ${oc.env:TOUCHWAM_PRETRAIN_CKPT,./checkpoints/pretrain}
+  batch_size: 16
+  gradient_accumulation_steps: 1
+  learning_rate: 5.0e-5
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  lr_min_ratio: 0.01
+  num_epochs: null
+  max_steps: 70000
+  save_steps: 5000
+  save_at_steps: []
+  save_full_states_for_resume: true
+  keep_last_k_ckpts: 3
+  keep_last_k_full_states: 1
+  dataset_num_workers: 8
+  log_flush_every: 1
+  video_encode_first: true
+  action_block_fusion: true
+  rope_impl: fp32
+  pinned_input_h2d: true
+
+model:
+  architecture:
+    tactile:
+      observation_encoder:
+        root: ${oc.env:TOUCHWAM_TACTILE_ENCODER_ROOT,./models/touchwam-tactile-encoder}

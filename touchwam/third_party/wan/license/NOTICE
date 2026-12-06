@@ -1,0 +1,15 @@
+This directory contains Wan2.2-TI2V backbone components adapted from
+DiffSynth-Studio, which implements the Wan2.2 models released by the Alibaba
+Wan Team. Both are distributed under the Apache License 2.0.
+
+Source attribution:
+- Wan2.2, Copyright 2024-2025 The Alibaba Wan Team Authors
+  (https://github.com/Wan-Video/Wan2.2), Apache License 2.0
+- DiffSynth-Studio, Copyright 2023 Zhongjie Duan
+  (https://github.com/modelscope/DiffSynth-Studio), Apache License 2.0
+
+Files carrying an "Adapted from DiffSynth-Studio" header were modified by the
+TouchWAM contributors. Modifications include TouchWAM serving integration
+(per-request cross-attention K/V reuse, per-model RoPE precision selection,
+fused FFN/norm kernels, and CUDA-graph compatibility). See `LICENSE` for the
+full Apache License 2.0 text.

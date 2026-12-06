@@ -1,0 +1,18 @@
+# Published-dataset dataloader for TouchWAM pretraining / continued pretraining.
+# Point dataloader.dataset_dir at a published TouchWAM-<Name>/ directory (e.g. TouchWAM-SharpaDex,
+# TouchWAM-Dex3). TouchWAM-DROID and TouchWAM-RW-RL only ship an absolute-EEF snapshot that does not match
+# TouchWAM-Pretrain's eef_base_delta actions. For multi-source releases (TouchWAM-HumanoidEveryday), also pass
+# dataloader.source=humanoid_everyday_g1 (or humanoid_everyday_h1).
+type: published_snapshot
+dataset_dir: ${oc.env:TOUCHWAM_DATASET_DIR,./data/TouchWAM-SharpaDex}
+snapshot: null
+source: null
+text_cache_dir: null
+# Window length of every published snapshot (33 frames -> 32-step action horizon). Declared here so
+# config-time consumers such as training.rtc can size the action horizon before the snapshot is read;
+# the reader still checks it against SNAPSHOT.json.
+num_frames: 33
+height: 384
+width: 320
+multiview: true
+color_jitter: {brightness: 0.2, contrast: 0.2, saturation: 0.2, hue: 0.0}

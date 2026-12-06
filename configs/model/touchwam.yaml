@@ -1,0 +1,147 @@
+# TouchWAM model configuration: dual-system video/action backbone + unified latent tactile stream.
+defaults:
+  - dual_system
+  - _self_
+
+architecture:
+  variant: touchwam_regions
+  training_mode: joint_finetune
+  tactile:
+    codec: tactile_intensity_v1
+    # Frozen 67-region vocabulary aligned with the 80-D unified action space.
+    region_names:
+      - left.thumb.base_thenar
+      - left.thumb.proximal
+      - left.thumb.tip
+      - left.index.base
+      - left.index.proximal
+      - left.index.middle
+      - left.index.tip
+      - left.middle.base
+      - left.middle.proximal
+      - left.middle.middle
+      - left.middle.tip
+      - left.ring.base
+      - left.ring.proximal
+      - left.ring.middle
+      - left.ring.tip
+      - left.pinky.base
+      - left.pinky.proximal
+      - left.pinky.middle
+      - left.pinky.tip
+      - left.palm
+      - left.palm.thenar
+      - left.palm.hypothenar
+      - left.palm.central
+      - left.palm.distal
+      - left.palm.proximal
+      - left.hand.dorsal
+      - left.hand.other
+      - left.wrist
+      - left.forearm
+      - right.thumb.base_thenar
+      - right.thumb.proximal
+      - right.thumb.tip
+      - right.index.base
+      - right.index.proximal
+      - right.index.middle
+      - right.index.tip
+      - right.middle.base
+      - right.middle.proximal
+      - right.middle.middle
+      - right.middle.tip
+      - right.ring.base
+      - right.ring.proximal
+      - right.ring.middle
+      - right.ring.tip
+      - right.pinky.base
+      - right.pinky.proximal
+      - right.pinky.middle
+      - right.pinky.tip
+      - right.palm
+      - right.palm.thenar
+      - right.palm.hypothenar
+      - right.palm.central
+      - right.palm.distal
+      - right.palm.proximal
+      - right.hand.dorsal
+      - right.hand.other
+      - right.wrist
+      - right.forearm
+      - left.gripper.jaw_a.surface
+      - left.gripper.jaw_b.surface
+      - left.gripper.base
+      - right.gripper.jaw_a.surface
+      - right.gripper.jaw_b.surface
+      - right.gripper.base
+      - generic.surface
+      - generic.tool
+      - generic.body
+    sensor_names:
+      - sharpa_real
+      - bench2dex_sim
+      - freetacman
+      - motiontrans
+      - rdp
+      - rdp_bimanual
+      - rh20t_franka
+      - rh20t_ati
+      - rh20t_uskin
+      - unit
+      - unit_bimanual
+      - vla_touch
+      - vitamin
+      - visuotactile_dwheel
+      - visuotactile_qingloong
+      - exumi
+      - normalized_pressure
+      - touchscale_glove
+      - HumanTouchGlove
+      - WujiHand2
+    history: 4
+    map_size: 32
+    patch_size: 16
+    width: 256
+    heads: 8
+    layers: 6
+    history_layers: 2
+    bridge_layers: null
+    future_frames: 8
+    future_stride: 4
+    fps: 30
+    palm_mode: auto
+    palm_dropout: 0.0
+    history_dropout: 0.1
+    allow_missing_history: true
+    loss_weight: 1.0
+    foreground_weight: 1.0
+    rgb_enabled: true
+    rgb_map_size: 128
+    rgb_patch_size: 64
+    prediction: latent
+    future_clock: dataset
+    future_target: streaming
+    action_write: history
+    observation_encoder:
+      kind: unified_tactile_v1
+      initialization: pretrained
+      root: ${oc.env:TOUCHWAM_TACTILE_ENCODER_ROOT,./models/touchwam-tactile-encoder}
+      weights:
+        file: encoder_target.safetensors
+        sha256: "e13b56bbc35d05f545e3302691e4464f905a39d2e164c26bb393f7c08ba5b9ad"
+      statistics:
+        file: touchwam_latent_statistics_phase2_delta_frames_v1.safetensors
+        sha256: "662928ebec7f801a7313a2bd0b0b180674d07ce08fcc7230ed077ad5814fc49a"
+      settings:
+        width: 384
+        heads: 6
+        local_depth: 4
+        global_depth: 8
+        out_width: 256
+        causal: true
+        elements: true
+      sensors:
+        - {name: SharpaWave, kind: image, input_representation: deform}
+        - {name: TouchScaleForce, kind: matrix, input_shape: [16, 10], sensor: TouchScaleGlove}
+        - {name: HumanTouchGlove, kind: matrix, input_shape: [16, 16]}
+        - {name: WujiHand2, kind: points, measured: [true, true, true, false, false, false]}

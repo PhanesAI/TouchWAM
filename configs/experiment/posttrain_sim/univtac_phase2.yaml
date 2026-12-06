@@ -1,0 +1,49 @@
+# @package _global_
+# UniVTAC per-task visuotactile fine-tuning of TouchWAM (append-only sensor migration).
+# Data: one UniVTAC task as a LeRobot v2.1 directory <data_root>/univtac_<task> (prepared by the user from
+# the UniVTAC demonstrations; no converter ships with this repository) and the UniVTAC Franka URDF.
+# Prepare action stats with:
+#   python scripts/data/prepare_univtac.py --data-dir <data_root>/univtac_<task> --action-mode eef_base_delta \
+#       --stats-path <data_root>/stats_phase2/<task>/normalization_stats.json --urdf-path <path/to/panda.urdf>
+# Compute per-task tactile latent statistics (univtac_latent.safetensors) with scripts/tactile_encoder/latent_statistics.py.
+defaults:
+  - /touchwam/posttrain
+  - override /dataloader: univtac
+  - _self_
+
+training:
+  finetune_ckpt_path: ${oc.env:TOUCHWAM_PRETRAIN_CKPT,./checkpoints/pretrain}
+  initialize_touch_sensor: true
+  touch_sensor_statistics: ${dataloader.data_root}/stats_phase2/${dataloader.task}/univtac_latent.safetensors
+  batch_size: 4
+  dataset_num_workers: 4
+  learning_rate: 2.0e-5
+  num_epochs: null
+  max_steps: 10000
+  save_steps: 2000
+  keep_last_k_ckpts: 2
+  save_full_states_for_resume: false
+
+dataloader:
+  data_root: ${oc.env:UNIVTAC_DATA_ROOT,./data/univtac}
+  normalization_stats_path: ${.data_root}/stats_phase2/${.task}/normalization_stats.json
+  urdf_path: ${oc.env:UNIVTAC_URDF,${.data_root}/panda.urdf}
+  action_mode: eef_base_delta
+  normalize_mode: quantile
+  unify_action_map: ["0-9"]
+
+model:
+  architecture:
+    tactile:
+      sensor_names: [sharpa_real, bench2dex_sim, freetacman, motiontrans, rdp, rdp_bimanual,
+        rh20t_franka, rh20t_ati, rh20t_uskin, unit, unit_bimanual, vla_touch, vitamin,
+        visuotactile_dwheel, visuotactile_qingloong, exumi, normalized_pressure, touchscale_glove,
+        HumanTouchGlove, WujiHand2, univtac_isaac51]
+      observation_encoder:
+        root: ${oc.env:TOUCHWAM_TACTILE_ENCODER_ROOT,./models/touchwam-tactile-encoder}
+        sensors:
+          - {name: SharpaWave, kind: image, input_representation: deform}
+          - {name: TouchScaleForce, kind: matrix, input_shape: [16, 10], sensor: TouchScaleGlove}
+          - {name: HumanTouchGlove, kind: matrix, input_shape: [16, 16]}
+          - {name: WujiHand2, kind: points, measured: [true, true, true, false, false, false]}
+          - {name: UniVTACSim, kind: image, input_representation: rgb}

@@ -1,0 +1,29 @@
+# Bench2Dex evaluation on a 24 GiB card; benchmarks/bench2dex serves every model with this file.
+# raw58 <-> unified80 comes from checkpoint config + stats.
+device: cuda:0
+server:
+  host: 127.0.0.1
+  port: 8848
+inference:
+  num_frames: 33
+  video_num_frames: 9
+  height: 384
+  width: 320
+  denoise_steps: 10
+  denoise_mode: sync
+  inference_mode: sync
+  inference_horizon: 16
+optimization:
+  release_cuda_cache_on_reset: true
+  # Built by scripts/precompute/build_prompt_embeds.py --ckpt-dir <dir>, which
+  # takes the task prompts from the checkpoint's benchmark_metadata.json.
+  prompt_embed_file: prompt_embeds.safetensors
+  offload_vae_decoder: true
+  decode_video: false
+  compile:
+    enabled: false
+  dit_cache:
+    enabled: false
+  prompt_embed_cache:
+    enabled: true
+    maxsize: 3

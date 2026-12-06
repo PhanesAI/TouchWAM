@@ -1,0 +1,62 @@
+# @package _global_
+# TouchWAM post-training defaults shared by real-robot and simulation fine-tunes:
+# - start from a pretrained TouchWAM checkpoint;
+# - the frozen UMT5 text encoder is replaced by an offline text cache (required:
+#   build it with scripts/precompute/build_text_cache.py and pass
+#   dataloader.text_cache_dir; pass dataloader.text_cache_dir=null to opt out);
+# - RTC action-prefix training is available and off by default
+#   (training.rtc.enabled=true to turn it on).
+# The experiment picks the data with `override /dataloader: ...` and sets its
+# own optimizer schedule, batch size and save policy.
+defaults:
+  - /touchwam/base
+  - _self_
+
+training:
+  finetune_ckpt_path: ${oc.env:TOUCHWAM_PRETRAIN_CKPT,./checkpoints/pretrain}
+  initialize_touch_from_base: false
+  rtc:
+    enabled: false
+    max_delay_steps: 16
+    delay_distribution: uniform
+  step_timing:
+    summary_every: 20
+
+dataloader:
+  text_cache_dir: ???
+
+model:
+  video_backbone:
+    # Post-training loads a full TouchWAM checkpoint directory and rebuilds the
+    # Wan components and tokenizer from it.
+    components:
+    - attr: dit
+      model_class: touchwam.third_party.wan.models.dit.WanModel
+      extra_kwargs:
+        has_image_input: false
+        patch_size: [1, 2, 2]
+        in_dim: 48
+        dim: 3072
+        ffn_dim: 14336
+        freq_dim: 256
+        text_dim: 4096
+        out_dim: 48
+        num_heads: 24
+        num_layers: 30
+        eps: 1.0e-06
+        seperated_timestep: true
+        require_clip_embedding: false
+        require_vae_embedding: false
+        fuse_vae_embedding_in_latents: true
+    - attr: vae
+      model_class: touchwam.third_party.wan.models.vae.WanVideoVAE38
+      extra_kwargs: {}
+    - attr: text_encoder
+      model_class: touchwam.third_party.wan.models.text_encoder.WanTextEncoder
+      extra_kwargs: {}
+    tokenizer:
+      class: touchwam.third_party.wan.models.text_encoder.HuggingfaceTokenizer
+      attr: tokenizer
+      subdir: tokenizer/google/umt5-xxl
+      path_kwarg: name
+      kwargs: {seq_len: 512, clean: whitespace}

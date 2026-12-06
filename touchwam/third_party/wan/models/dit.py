@@ -1,0 +1,580 @@
+# Adapted from DiffSynth-Studio (https://github.com/modelscope/DiffSynth-Studio, Apache-2.0), which
+# implements Wan2.2 (https://github.com/Wan-Video/Wan2.2, Copyright 2024-2025 The Alibaba Wan Team
+# Authors, Apache-2.0). Modified by the TouchWAM contributors; see license/NOTICE.
+import logging
+import math
+from typing import Optional, Tuple
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from einops import rearrange
+
+from touchwam.third_party.wan.shared.core.gradient import gradient_checkpoint_forward
+
+try:
+    import flash_attn_interface
+
+    FLASH_ATTN_3_AVAILABLE = True
+except ModuleNotFoundError:
+    FLASH_ATTN_3_AVAILABLE = False
+
+try:
+    import flash_attn
+
+    FLASH_ATTN_2_AVAILABLE = True
+except ModuleNotFoundError:
+    FLASH_ATTN_2_AVAILABLE = False
+
+try:
+    from sageattention import sageattn
+
+    SAGE_ATTN_AVAILABLE = True
+except ModuleNotFoundError:
+    SAGE_ATTN_AVAILABLE = False
+
+
+def fused_backend_name() -> str:
+    """Fused backend used for CUDA fp16/bf16 input. Anything else falls back to SDPA."""
+    if FLASH_ATTN_3_AVAILABLE:
+        return "flash_attention_3"
+    if FLASH_ATTN_2_AVAILABLE:
+        return "flash_attention_2"
+    if SAGE_ATTN_AVAILABLE:
+        return "sage_attention"
+    return "torch_sdpa"
+
+
+def flash_attention(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    num_heads: int,
+    compatibility_mode=False,
+    attn_mask: Optional[torch.Tensor] = None,
+):
+    fused_ok = q.is_cuda and q.dtype in (torch.float16, torch.bfloat16) and (q.shape[-1] // num_heads) <= 256
+    if isinstance(attn_mask, tuple):
+        if FLASH_ATTN_2_AVAILABLE and fused_ok and not compatibility_mode:
+            d = q.shape[-1] // num_heads
+            if d % 8 == 0:
+                from touchwam.models.architectures.utils.varlen_cross_attn import split_stream_fa2
+
+                qc = q if q.is_contiguous() else q.contiguous()
+                kc = k if k.is_contiguous() else k.contiguous()
+                vc = v if v.is_contiguous() else v.contiguous()
+                return split_stream_fa2(kc, vc, attn_mask, num_heads, qc)[0]
+            b, s, dim = q.shape
+            qv, kv, vv = q.view(b, s, num_heads, d), k.view(b, s, num_heads, d), v.view(b, s, num_heads, d)
+            det = torch.are_deterministic_algorithms_enabled()
+            return torch.cat([
+                flash_attn.flash_attn_func(qv[:, q0:q1], kv[:, k0:k1], vv[:, k0:k1], deterministic=det)
+                for q0, q1, k0, k1 in attn_mask
+            ], dim=1).reshape(b, s, dim)
+        return torch.cat([
+            flash_attention(q[:, q0:q1], k[:, k0:k1], v[:, k0:k1], num_heads,
+                            compatibility_mode=True)
+            for q0, q1, k0, k1 in attn_mask
+        ], dim=1)
+    # FA2/FA3/sage are CUDA half-precision kernels; they raise on anything else.
+    if compatibility_mode or attn_mask is not None or not fused_ok:
+        q = rearrange(q, "b s (n d) -> b n s d", n=num_heads)
+        k = rearrange(k, "b s (n d) -> b n s d", n=num_heads)
+        v = rearrange(v, "b s (n d) -> b n s d", n=num_heads)
+        x = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)
+        x = rearrange(x, "b n s d -> b s (n d)", n=num_heads)
+    elif FLASH_ATTN_3_AVAILABLE:
+        b, s, dim = q.shape
+        d = dim // num_heads
+        x = flash_attn_interface.flash_attn_func(q.view(b, s, num_heads, d), k.view(b, s, num_heads, d), v.view(b, s, num_heads, d))
+        if isinstance(x, tuple):
+            x = x[0]
+        x = x.reshape(b, s, dim)
+    elif FLASH_ATTN_2_AVAILABLE:
+        b, sq, dim = q.shape
+        sk = k.shape[1]
+        d = dim // num_heads
+        det = torch.are_deterministic_algorithms_enabled()
+        x = flash_attn.flash_attn_func(
+            q.view(b, sq, num_heads, d),
+            k.view(b, sk, num_heads, d),
+            v.view(b, sk, num_heads, d),
+            deterministic=det,
+        ).reshape(b, sq, dim)
+    elif SAGE_ATTN_AVAILABLE:
+        q = rearrange(q, "b s (n d) -> b n s d", n=num_heads)
+        k = rearrange(k, "b s (n d) -> b n s d", n=num_heads)
+        v = rearrange(v, "b s (n d) -> b n s d", n=num_heads)
+        x = sageattn(q, k, v)
+        x = rearrange(x, "b n s d -> b s (n d)", n=num_heads)
+    else:
+        q = rearrange(q, "b s (n d) -> b n s d", n=num_heads)
+        k = rearrange(k, "b s (n d) -> b n s d", n=num_heads)
+        v = rearrange(v, "b s (n d) -> b n s d", n=num_heads)
+        x = F.scaled_dot_product_attention(q, k, v)
+        x = rearrange(x, "b n s d -> b s (n d)", n=num_heads)
+    return x
+
+
+def _per_frame(x: torch.Tensor, m: torch.Tensor) -> bool:
+    """``m`` is a per-latent-frame modulation ``(B, F, 1, dim)`` over ``x`` ``(B, F*T, dim)``."""
+    return m.dim() == 4 and x.dim() == 3
+
+
+def modulate(x: torch.Tensor, shift: torch.Tensor, scale: torch.Tensor):
+    if _per_frame(x, shift):
+        b, l, d = x.shape
+        return (x.reshape(b, shift.shape[1], -1, d) * (1 + scale) + shift).view(b, l, d)
+    return x * (1 + scale) + shift
+
+
+def split_time_modulation(modulation: torch.Tensor, t_mod: torch.Tensor):
+    """A block's six AdaLN terms (shift/scale/gate for msa, then mlp) from its
+    ``modulation`` and ``t_mod``: ``(B, 6, dim)`` global, ``(B, L, 6, dim)`` per token, or
+    ``(B, F, 1, 6, dim)`` per latent frame (each term ``(B, F, 1, dim)``, broadcast over the
+    frame's tokens by :func:`modulate` / :class:`GateModule`)."""
+    chunk_dim = t_mod.dim() - 2
+    chunks = (modulation.to(dtype=t_mod.dtype, device=t_mod.device) + t_mod).chunk(6, dim=chunk_dim)
+    if t_mod.dim() >= 4:
+        chunks = tuple(c.squeeze(chunk_dim) for c in chunks)
+    return chunks
+
+
+def sinusoidal_embedding_1d(dim, position):
+    sinusoid = torch.outer(
+        position.type(torch.float64),
+        torch.pow(10000, -torch.arange(dim // 2, dtype=torch.float64, device=position.device).div(dim // 2)),
+    )
+    x = torch.cat([torch.cos(sinusoid), torch.sin(sinusoid)], dim=1)
+    return x.to(position.dtype)
+
+
+def precompute_freqs_cis_3d(dim: int, end: int = 1024, theta: float = 10000.0):
+    # 3d rope precompute
+    f_freqs_cis = precompute_freqs_cis(dim - 2 * (dim // 3), end, theta)
+    h_freqs_cis = precompute_freqs_cis(dim // 3, end, theta)
+    w_freqs_cis = precompute_freqs_cis(dim // 3, end, theta)
+    return f_freqs_cis, h_freqs_cis, w_freqs_cis
+
+
+def precompute_freqs_cis(dim: int, end: int = 1024, theta: float = 10000.0):
+    # 1d rope precompute
+    freqs = 1.0 / (theta ** (torch.arange(0, dim, 2)[: (dim // 2)].double() / dim))
+    freqs = torch.outer(torch.arange(end, device=freqs.device), freqs)
+    freqs_cis = torch.polar(torch.ones_like(freqs), freqs)  # complex64
+    return freqs_cis
+
+
+# "fp64": reference complex128 rotation. "fp32": the same rotation in float32 on real
+# cos/sin, one fused kernel (torch.compile) per direction; set by training.rope_impl.
+_ROPE_IMPL = "fp64"
+_rope_fp32_compiled = None
+
+
+def set_rope_impl(impl: str) -> None:
+    global _ROPE_IMPL
+    if impl not in ("fp64", "fp32"):
+        raise ValueError(f"rope impl must be 'fp64' or 'fp32', got {impl!r}")
+    _ROPE_IMPL = impl
+
+
+def _rope_fp32(x, cos, sin, num_heads: int):
+    b, s, _ = x.shape
+    xr = x.float().reshape(b, s, num_heads, -1, 2)
+    x1, x2 = xr[..., 0], xr[..., 1]
+    out = torch.stack([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
+    return out.flatten(2).to(x.dtype)
+
+
+def _rope_apply_fp32(x, freqs, num_heads):
+    global _rope_fp32_compiled
+    cos = freqs.real.to(torch.float32)
+    sin = freqs.imag.to(torch.float32)
+    if _rope_fp32_compiled is None:
+        from touchwam.models.compile_options import compile_outside_dispatch_modes
+
+        _rope_fp32_compiled = compile_outside_dispatch_modes(_rope_fp32, dynamic=False)
+    if _rope_fp32_compiled is not False:
+        try:
+            return _rope_fp32_compiled(x, cos, sin, num_heads)
+        except Exception as exc:  # pragma: no cover - compiler/toolchain specific
+            _rope_fp32_compiled = False
+            logging.getLogger(__name__).warning("fp32 RoPE torch.compile failed; running eager: %s", exc)
+    return _rope_fp32(x, cos, sin, num_heads)
+
+
+def resolve_rope_impl(impl: Optional[str] = None) -> str:
+    """``impl`` when set on a model/block (serving profiles), else the process-wide default."""
+    if impl is None:
+        return _ROPE_IMPL
+    if impl not in ("fp64", "fp32"):
+        raise ValueError(f"rope impl must be 'fp64' or 'fp32', got {impl!r}")
+    return impl
+
+
+def rope_apply(x, freqs, num_heads, impl: Optional[str] = None):
+    if resolve_rope_impl(impl) == "fp32":
+        return _rope_apply_fp32(x, freqs, num_heads)
+    x = rearrange(x, "b s (n d) -> b s n d", n=num_heads)
+    x_out = torch.view_as_complex(x.to(torch.float64).reshape(x.shape[0], x.shape[1], x.shape[2], -1, 2))
+    x_out = torch.view_as_real(x_out * freqs).flatten(2)
+    return x_out.to(x.dtype)
+
+
+class RMSNorm(nn.Module):
+    def __init__(self, dim, eps=1e-5):
+        super().__init__()
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(dim))
+
+    def norm(self, x):
+        return x * torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps)
+
+    def forward(self, x):
+        dtype = x.dtype
+        return self.norm(x.float()).to(dtype) * self.weight
+
+
+class AttentionModule(nn.Module):
+    def __init__(self, num_heads):
+        super().__init__()
+        self.num_heads = num_heads
+
+    def forward(self, q, k, v, attn_mask: Optional[torch.Tensor] = None):
+        x = flash_attention(q=q, k=k, v=v, num_heads=self.num_heads, attn_mask=attn_mask)
+        return x
+
+
+class SelfAttention(nn.Module):
+    def __init__(self, dim: int, num_heads: int, eps: float = 1e-6):
+        super().__init__()
+        self.dim = dim
+        self.num_heads = num_heads
+        self.head_dim = dim // num_heads
+
+        self.q = nn.Linear(dim, dim)
+        self.k = nn.Linear(dim, dim)
+        self.v = nn.Linear(dim, dim)
+        self.o = nn.Linear(dim, dim)
+        self.norm_q = RMSNorm(dim, eps=eps)
+        self.norm_k = RMSNorm(dim, eps=eps)
+
+        self.attn = AttentionModule(self.num_heads)
+
+    def forward(self, x, freqs, attn_mask: Optional[torch.Tensor] = None, rope_impl: Optional[str] = None):
+        q = self.norm_q(self.q(x))
+        k = self.norm_k(self.k(x))
+        v = self.v(x)
+        q = rope_apply(q, freqs, self.num_heads, rope_impl)
+        k = rope_apply(k, freqs, self.num_heads, rope_impl)
+        x = self.attn(q, k, v, attn_mask=attn_mask)
+        return self.o(x)
+
+
+class CrossAttention(nn.Module):
+    def __init__(self, dim: int, num_heads: int, eps: float = 1e-6, has_image_input: bool = False):
+        super().__init__()
+        self.dim = dim
+        self.num_heads = num_heads
+        self.head_dim = dim // num_heads
+
+        self.q = nn.Linear(dim, dim)
+        self.k = nn.Linear(dim, dim)
+        self.v = nn.Linear(dim, dim)
+        self.o = nn.Linear(dim, dim)
+        self.norm_q = RMSNorm(dim, eps=eps)
+        self.norm_k = RMSNorm(dim, eps=eps)
+        self.has_image_input = has_image_input
+        if has_image_input:
+            self.k_img = nn.Linear(dim, dim)
+            self.v_img = nn.Linear(dim, dim)
+            self.norm_k_img = RMSNorm(dim, eps=eps)
+
+        self.attn = AttentionModule(self.num_heads)
+
+    def text_kv(self, ctx: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Projected text keys/values: what ``forward`` computes from ``y`` when ``kv`` is None."""
+        return self.norm_k(self.k(ctx)), self.v(ctx)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        y: torch.Tensor,
+        ctx_mask: Optional[torch.Tensor] = None,
+        kv: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+    ):
+        """``kv``: precomputed text ``(k, v)`` (``text_kv`` of the text part of ``y``), e.g. once per
+        serving request instead of once per denoising step. ``None`` keeps the training path."""
+        if self.has_image_input:
+            img = y[:, :257]
+            ctx = y[:, 257:]
+            if ctx_mask is not None:
+                ctx_mask = ctx_mask[..., 257:]
+        else:
+            ctx = y
+        q = self.norm_q(self.q(x))
+        if kv is None:
+            k, v = self.text_kv(ctx)
+        else:
+            k, v = kv
+        x = self.attn(q, k, v, attn_mask=ctx_mask)
+        if self.has_image_input:
+            k_img = self.norm_k_img(self.k_img(img))
+            v_img = self.v_img(img)
+            y = flash_attention(q, k_img, v_img, num_heads=self.num_heads)
+            x = x + y
+        return self.o(x)
+
+
+class GateModule(nn.Module):
+    def __init__(
+        self,
+    ):
+        super().__init__()
+
+    def forward(self, x, gate, residual):
+        if _per_frame(residual, gate):
+            b, l, d = residual.shape
+            return x + (gate * residual.reshape(b, gate.shape[1], -1, d)).view(b, l, d)
+        return x + gate * residual
+
+
+class DiTBlock(nn.Module):
+    def __init__(self, has_image_input: bool, dim: int, num_heads: int, ffn_dim: int, eps: float = 1e-6):
+        super().__init__()
+        self.dim = dim
+        self.num_heads = num_heads
+        self.ffn_dim = ffn_dim
+
+        self.self_attn = SelfAttention(dim, num_heads, eps)
+        self.cross_attn = CrossAttention(dim, num_heads, eps, has_image_input=has_image_input)
+        self.norm1 = nn.LayerNorm(dim, eps=eps, elementwise_affine=False)
+        self.norm2 = nn.LayerNorm(dim, eps=eps, elementwise_affine=False)
+        self.norm3 = nn.LayerNorm(dim, eps=eps)
+        self.ffn = nn.Sequential(nn.Linear(dim, ffn_dim), nn.GELU(approximate="tanh"), nn.Linear(ffn_dim, dim))
+        self.modulation = nn.Parameter(torch.randn(1, 6, dim) / dim**0.5)
+        self.gate = GateModule()
+        # Per-instance RoPE precision ("fp64"/"fp32"); None follows the process-wide set_rope_impl.
+        self.rope_impl: Optional[str] = None
+
+    def forward(
+        self,
+        x,
+        context,
+        t_mod,
+        freqs,
+        context_mask: Optional[torch.Tensor] = None,
+        self_attn_mask: Optional[torch.Tensor] = None,
+        cross_kv: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+    ):
+        if context_mask is not None and context_mask.dim() == 3:
+            context_mask = context_mask.unsqueeze(1)
+        # msa: multi-head self-attention  mlp: multi-layer perceptron
+        shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = split_time_modulation(
+            self.modulation, t_mod
+        )
+        input_x = modulate(self.norm1(x), shift_msa, scale_msa)
+        x = self.gate(x, gate_msa, self.self_attn(input_x, freqs, attn_mask=self_attn_mask, rope_impl=self.rope_impl))
+        x = x + self.cross_attn(self.norm3(x), context, ctx_mask=context_mask, kv=cross_kv)
+        input_x = modulate(self.norm2(x), shift_mlp, scale_mlp)
+        x = self.gate(x, gate_mlp, self.ffn(input_x))
+        return x
+
+
+class MLP(torch.nn.Module):
+    def __init__(self, in_dim, out_dim, has_pos_emb=False):
+        super().__init__()
+        self.proj = torch.nn.Sequential(
+            nn.LayerNorm(in_dim),
+            nn.Linear(in_dim, in_dim),
+            nn.GELU(),
+            nn.Linear(in_dim, out_dim),
+            nn.LayerNorm(out_dim),
+        )
+        self.has_pos_emb = has_pos_emb
+        if has_pos_emb:
+            self.emb_pos = torch.nn.Parameter(torch.zeros((1, 514, 1280)))
+
+    def forward(self, x):
+        if self.has_pos_emb:
+            x = x + self.emb_pos.to(dtype=x.dtype, device=x.device)
+        return self.proj(x)
+
+
+class Head(nn.Module):
+    def __init__(self, dim: int, out_dim: int, patch_size: Tuple[int, int, int], eps: float):
+        super().__init__()
+        self.dim = dim
+        self.patch_size = patch_size
+        self.norm = nn.LayerNorm(dim, eps=eps, elementwise_affine=False)
+        self.head = nn.Linear(dim, out_dim * math.prod(patch_size))
+        self.modulation = nn.Parameter(torch.randn(1, 2, dim) / dim**0.5)
+
+    def forward(self, x, t_mod):
+        if t_mod.dim() == 4:  # per latent frame: (B, F, 1, dim)
+            shift, scale = (
+                self.modulation.unsqueeze(0).to(dtype=t_mod.dtype, device=t_mod.device) + t_mod
+            ).chunk(2, dim=2)
+            x = self.head(modulate(self.norm(x), shift, scale))
+        elif len(t_mod.shape) == 3:
+            shift, scale = (
+                self.modulation.unsqueeze(0).to(dtype=t_mod.dtype, device=t_mod.device) + t_mod.unsqueeze(2)
+            ).chunk(2, dim=2)
+            x = self.head(self.norm(x) * (1 + scale.squeeze(2)) + shift.squeeze(2))
+        else:
+            shift, scale = (self.modulation.to(dtype=t_mod.dtype, device=t_mod.device) + t_mod).chunk(2, dim=1)
+            x = self.head(self.norm(x) * (1 + scale) + shift)
+        return x
+
+
+class WanModel(torch.nn.Module):
+    def __init__(
+        self,
+        dim: int,
+        in_dim: int,
+        ffn_dim: int,
+        out_dim: int,
+        text_dim: int,
+        freq_dim: int,
+        eps: float,
+        patch_size: Tuple[int, int, int],
+        num_heads: int,
+        num_layers: int,
+        has_image_input: bool,
+        has_image_pos_emb: bool = False,
+        has_ref_conv: bool = False,
+        add_control_adapter: bool = False,
+        in_dim_control_adapter: int = 24,
+        seperated_timestep: bool = False,
+        require_vae_embedding: bool = True,
+        require_clip_embedding: bool = True,
+        fuse_vae_embedding_in_latents: bool = False,
+    ):
+        super().__init__()
+        self.dim = dim
+        self.in_dim = in_dim
+        self.freq_dim = freq_dim
+        self.has_image_input = has_image_input
+        self.patch_size = patch_size
+        self.seperated_timestep = seperated_timestep
+        self.require_vae_embedding = require_vae_embedding
+        self.require_clip_embedding = require_clip_embedding
+        self.fuse_vae_embedding_in_latents = fuse_vae_embedding_in_latents
+
+        self.patch_embedding = nn.Conv3d(in_dim, dim, kernel_size=patch_size, stride=patch_size)
+        self.text_embedding = nn.Sequential(nn.Linear(text_dim, dim), nn.GELU(approximate="tanh"), nn.Linear(dim, dim))
+        self.time_embedding = nn.Sequential(nn.Linear(freq_dim, dim), nn.SiLU(), nn.Linear(dim, dim))
+        self.time_projection = nn.Sequential(nn.SiLU(), nn.Linear(dim, dim * 6))
+        self.blocks = nn.ModuleList(
+            [DiTBlock(has_image_input, dim, num_heads, ffn_dim, eps) for _ in range(num_layers)]
+        )
+        self.rope_impl: Optional[str] = None
+        self.head = Head(dim, out_dim, patch_size, eps)
+        head_dim = dim // num_heads
+        self.freqs = precompute_freqs_cis_3d(head_dim)
+
+        if has_image_input:
+            self.img_emb = MLP(1280, dim, has_pos_emb=has_image_pos_emb)  # clip_feature_dim = 1280
+        if has_ref_conv:
+            self.ref_conv = nn.Conv2d(16, dim, kernel_size=(2, 2), stride=(2, 2))
+        self.has_image_pos_emb = has_image_pos_emb
+        self.has_ref_conv = has_ref_conv
+        if add_control_adapter:
+            raise NotImplementedError("Camera control adapter is not supported in TouchWAM")
+        self.control_adapter = None
+
+    def set_rope_impl(self, impl: Optional[str]) -> None:
+        """Per-model RoPE precision for every block (``None``: follow the process-wide default).
+
+        Lets a serving profile pick ``fp32`` for one model without mutating module globals."""
+        if impl is not None:
+            resolve_rope_impl(impl)
+        self.rope_impl = impl
+        for block in self.blocks:
+            block.rope_impl = impl
+
+    def patchify(self, x: torch.Tensor, control_camera_latents_input: Optional[torch.Tensor] = None):
+        x = self.patch_embedding(x)
+        if self.control_adapter is not None and control_camera_latents_input is not None:
+            y_camera = self.control_adapter(control_camera_latents_input)
+            x = [u + v for u, v in zip(x, y_camera)]
+            x = x[0].unsqueeze(0)
+        return x
+
+    def unpatchify(self, x: torch.Tensor, grid_size: torch.Tensor):
+        return rearrange(
+            x,
+            "b (f h w) (x y z c) -> b c (f x) (h y) (w z)",
+            f=grid_size[0],
+            h=grid_size[1],
+            w=grid_size[2],
+            x=self.patch_size[0],
+            y=self.patch_size[1],
+            z=self.patch_size[2],
+        )
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        timestep: torch.Tensor,
+        context: torch.Tensor,
+        clip_feature: Optional[torch.Tensor] = None,
+        y: Optional[torch.Tensor] = None,
+        use_gradient_checkpointing: bool = False,
+        use_gradient_checkpointing_offload: bool = False,
+        **kwargs,
+    ):
+        context = self.text_embedding(context)
+
+        if self.has_image_input:
+            x = torch.cat([x, y], dim=1)  # (b, c_x + c_y, f, h, w)
+            clip_embdding = self.img_emb(clip_feature)
+            context = torch.cat([clip_embdding, context], dim=1)
+
+        x, (f, h, w) = self.patchify(x)
+        batch_size = x.shape[0]
+        tokens_per_frame = h * w
+
+        # Per-token timestep: frame 0 = t=0 (conditioning), others = sampled t;
+        # build (B, f*h*w) timestep tensor.
+        if self.fuse_vae_embedding_in_latents and f > 1:
+            token_timesteps = torch.ones(
+                batch_size, f, tokens_per_frame, dtype=timestep.dtype, device=timestep.device
+            ) * timestep.view(batch_size, 1, 1)
+            token_timesteps[:, 0, :] = 0  # frame 0 = clean conditioning
+            token_timesteps = token_timesteps.reshape(batch_size, -1)  # (B, f*h*w)
+            t_emb = sinusoidal_embedding_1d(self.freq_dim, token_timesteps.reshape(-1))
+            t = self.time_embedding(t_emb.to(x.dtype)).reshape(batch_size, -1, self.dim)
+            # t: (B, f*h*w, dim) — per-token
+            t_mod = self.time_projection(t).unflatten(2, (6, self.dim))
+            # t_mod: (B, f*h*w, 6, dim) — per-token, DiTBlock handles has_seq=True
+        else:
+            t = self.time_embedding(sinusoidal_embedding_1d(self.freq_dim, timestep).to(x.dtype))
+            # t: (B, dim) — global
+            t_mod = self.time_projection(t).unflatten(1, (6, self.dim))
+            # t_mod: (B, 6, dim) — global
+
+        freqs = (
+            torch.cat(
+                [
+                    self.freqs[0][:f].view(f, 1, 1, -1).expand(f, h, w, -1),
+                    self.freqs[1][:h].view(1, h, 1, -1).expand(f, h, w, -1),
+                    self.freqs[2][:w].view(1, 1, w, -1).expand(f, h, w, -1),
+                ],
+                dim=-1,
+            )
+            .reshape(f * h * w, 1, -1)
+            .to(x.device)
+        )
+
+        for block in self.blocks:
+            if self.training:
+                x = gradient_checkpoint_forward(
+                    block, use_gradient_checkpointing, use_gradient_checkpointing_offload, x, context, t_mod, freqs
+                )
+            else:
+                x = block(x, context, t_mod, freqs)
+
+        x = self.head(x, t)
+        x = self.unpatchify(x, (f, h, w))
+        return x

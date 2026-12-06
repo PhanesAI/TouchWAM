@@ -1,0 +1,780 @@
+{
+  "version": "touchwam_regions_67_v3",
+  "sha256": "24ed2cb34eb8ceb8dd9512c2161087f0a814e05d0ec84f44ec96100a892c9069",
+  "regions": [
+    {
+      "id": 0,
+      "name": "left.thumb.base_thenar",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger",
+        "palm",
+        "composite"
+      ],
+      "actions": [
+        "left.thumb_CMC_FE",
+        "left.thumb_CMC_AA"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "left.thumb.proximal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.thumb_MCP_FE",
+        "left.thumb_MCP_AA"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "left.thumb.tip",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "left.thumb_IP"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "left.index.base",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": []
+    },
+    {
+      "id": 4,
+      "name": "left.index.proximal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.index_MCP_FE",
+        "left.index_MCP_AA"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "left.index.middle",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.index_PIP"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "left.index.tip",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "left.index_DIP"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "left.middle.base",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": []
+    },
+    {
+      "id": 8,
+      "name": "left.middle.proximal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.middle_MCP_FE",
+        "left.middle_MCP_AA"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "left.middle.middle",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.middle_PIP"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "left.middle.tip",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "left.middle_DIP"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "left.ring.base",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": []
+    },
+    {
+      "id": 12,
+      "name": "left.ring.proximal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.ring_MCP_FE",
+        "left.ring_MCP_AA"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "left.ring.middle",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.ring_PIP"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "left.ring.tip",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "left.ring_DIP"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "left.pinky.base",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.pinky_CMC"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "left.pinky.proximal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.pinky_MCP_FE",
+        "left.pinky_MCP_AA"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "left.pinky.middle",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "left.pinky_PIP"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "left.pinky.tip",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "left.pinky_DIP"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "left.palm",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 20,
+      "name": "left.palm.thenar",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 21,
+      "name": "left.palm.hypothenar",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "palm"
+      ],
+      "actions": [
+        "left.pinky_CMC"
+      ]
+    },
+    {
+      "id": 22,
+      "name": "left.palm.central",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 23,
+      "name": "left.palm.distal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 24,
+      "name": "left.palm.proximal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 25,
+      "name": "left.hand.dorsal",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "dorsal"
+      ],
+      "actions": []
+    },
+    {
+      "id": 26,
+      "name": "left.hand.other",
+      "family": "hand",
+      "side": "left",
+      "groups": [
+        "generic"
+      ],
+      "actions": []
+    },
+    {
+      "id": 27,
+      "name": "left.wrist",
+      "family": "arm",
+      "side": "left",
+      "groups": [],
+      "actions": [
+        "left.wrist_FE",
+        "left.wrist_AA"
+      ]
+    },
+    {
+      "id": 28,
+      "name": "left.forearm",
+      "family": "arm",
+      "side": "left",
+      "groups": [],
+      "actions": []
+    },
+    {
+      "id": 29,
+      "name": "right.thumb.base_thenar",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger",
+        "palm",
+        "composite"
+      ],
+      "actions": [
+        "right.thumb_CMC_FE",
+        "right.thumb_CMC_AA"
+      ]
+    },
+    {
+      "id": 30,
+      "name": "right.thumb.proximal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.thumb_MCP_FE",
+        "right.thumb_MCP_AA"
+      ]
+    },
+    {
+      "id": 31,
+      "name": "right.thumb.tip",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "right.thumb_IP"
+      ]
+    },
+    {
+      "id": 32,
+      "name": "right.index.base",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": []
+    },
+    {
+      "id": 33,
+      "name": "right.index.proximal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.index_MCP_FE",
+        "right.index_MCP_AA"
+      ]
+    },
+    {
+      "id": 34,
+      "name": "right.index.middle",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.index_PIP"
+      ]
+    },
+    {
+      "id": 35,
+      "name": "right.index.tip",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "right.index_DIP"
+      ]
+    },
+    {
+      "id": 36,
+      "name": "right.middle.base",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": []
+    },
+    {
+      "id": 37,
+      "name": "right.middle.proximal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.middle_MCP_FE",
+        "right.middle_MCP_AA"
+      ]
+    },
+    {
+      "id": 38,
+      "name": "right.middle.middle",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.middle_PIP"
+      ]
+    },
+    {
+      "id": 39,
+      "name": "right.middle.tip",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "right.middle_DIP"
+      ]
+    },
+    {
+      "id": 40,
+      "name": "right.ring.base",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": []
+    },
+    {
+      "id": 41,
+      "name": "right.ring.proximal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.ring_MCP_FE",
+        "right.ring_MCP_AA"
+      ]
+    },
+    {
+      "id": 42,
+      "name": "right.ring.middle",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.ring_PIP"
+      ]
+    },
+    {
+      "id": 43,
+      "name": "right.ring.tip",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "right.ring_DIP"
+      ]
+    },
+    {
+      "id": 44,
+      "name": "right.pinky.base",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.pinky_CMC"
+      ]
+    },
+    {
+      "id": 45,
+      "name": "right.pinky.proximal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.pinky_MCP_FE",
+        "right.pinky_MCP_AA"
+      ]
+    },
+    {
+      "id": 46,
+      "name": "right.pinky.middle",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger"
+      ],
+      "actions": [
+        "right.pinky_PIP"
+      ]
+    },
+    {
+      "id": 47,
+      "name": "right.pinky.tip",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "finger",
+        "fingertip"
+      ],
+      "actions": [
+        "right.pinky_DIP"
+      ]
+    },
+    {
+      "id": 48,
+      "name": "right.palm",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 49,
+      "name": "right.palm.thenar",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 50,
+      "name": "right.palm.hypothenar",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "palm"
+      ],
+      "actions": [
+        "right.pinky_CMC"
+      ]
+    },
+    {
+      "id": 51,
+      "name": "right.palm.central",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 52,
+      "name": "right.palm.distal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 53,
+      "name": "right.palm.proximal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "palm"
+      ],
+      "actions": []
+    },
+    {
+      "id": 54,
+      "name": "right.hand.dorsal",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "dorsal"
+      ],
+      "actions": []
+    },
+    {
+      "id": 55,
+      "name": "right.hand.other",
+      "family": "hand",
+      "side": "right",
+      "groups": [
+        "generic"
+      ],
+      "actions": []
+    },
+    {
+      "id": 56,
+      "name": "right.wrist",
+      "family": "arm",
+      "side": "right",
+      "groups": [],
+      "actions": [
+        "right.wrist_FE",
+        "right.wrist_AA"
+      ]
+    },
+    {
+      "id": 57,
+      "name": "right.forearm",
+      "family": "arm",
+      "side": "right",
+      "groups": [],
+      "actions": []
+    },
+    {
+      "id": 58,
+      "name": "left.gripper.jaw_a.surface",
+      "family": "gripper",
+      "side": "left",
+      "groups": [
+        "gripper"
+      ],
+      "actions": [
+        "left.gripper"
+      ]
+    },
+    {
+      "id": 59,
+      "name": "left.gripper.jaw_b.surface",
+      "family": "gripper",
+      "side": "left",
+      "groups": [
+        "gripper"
+      ],
+      "actions": [
+        "left.gripper"
+      ]
+    },
+    {
+      "id": 60,
+      "name": "left.gripper.base",
+      "family": "gripper",
+      "side": "left",
+      "groups": [
+        "gripper"
+      ],
+      "actions": [
+        "left.gripper"
+      ]
+    },
+    {
+      "id": 61,
+      "name": "right.gripper.jaw_a.surface",
+      "family": "gripper",
+      "side": "right",
+      "groups": [
+        "gripper"
+      ],
+      "actions": [
+        "right.gripper"
+      ]
+    },
+    {
+      "id": 62,
+      "name": "right.gripper.jaw_b.surface",
+      "family": "gripper",
+      "side": "right",
+      "groups": [
+        "gripper"
+      ],
+      "actions": [
+        "right.gripper"
+      ]
+    },
+    {
+      "id": 63,
+      "name": "right.gripper.base",
+      "family": "gripper",
+      "side": "right",
+      "groups": [
+        "gripper"
+      ],
+      "actions": [
+        "right.gripper"
+      ]
+    },
+    {
+      "id": 64,
+      "name": "generic.surface",
+      "family": "generic",
+      "side": "unspecified",
+      "groups": [
+        "generic"
+      ],
+      "actions": []
+    },
+    {
+      "id": 65,
+      "name": "generic.tool",
+      "family": "generic",
+      "side": "unspecified",
+      "groups": [
+        "generic"
+      ],
+      "actions": []
+    },
+    {
+      "id": 66,
+      "name": "generic.body",
+      "family": "generic",
+      "side": "unspecified",
+      "groups": [
+        "generic"
+      ],
+      "actions": []
+    }
+  ]
+}

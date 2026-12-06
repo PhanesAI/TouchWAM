@@ -1,0 +1,13 @@
+# @package _global_
+# TouchWAM pretraining defaults.
+defaults:
+  - /touchwam/base
+  - _self_
+
+training:
+  finetune_ckpt_path: ${oc.env:TOUCHWAM_BASE_CKPT,./checkpoints/base}
+  initialize_touch_from_base: true
+  num_epochs: 1
+  max_steps: null
+  save_steps: 500
+  keep_last_k_ckpts: 3

@@ -1,0 +1,1549 @@
+{
+  "action_backbone.action_decoder.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      7
+    ]
+  },
+  "action_backbone.action_decoder.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      7,
+      32
+    ]
+  },
+  "action_backbone.action_encoder.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.action_encoder.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      7
+    ]
+  },
+  "action_backbone.blocks.0.context_attn_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.context_attn_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.norm_k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.norm_q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.o.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.o.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.cross_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.ffn.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "action_backbone.blocks.0.ffn.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.ffn.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.ffn.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      64
+    ]
+  },
+  "action_backbone.blocks.0.modulation": {
+    "dtype": "torch.float32",
+    "shape": [
+      1,
+      6,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.norm_k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.norm_q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.o.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.o.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.0.self_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.context_attn_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.context_attn_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.norm_k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.norm_q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.o.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.o.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.cross_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.ffn.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "action_backbone.blocks.1.ffn.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.ffn.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.ffn.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      64
+    ]
+  },
+  "action_backbone.blocks.1.modulation": {
+    "dtype": "torch.float32",
+    "shape": [
+      1,
+      6,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.norm_k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.norm_q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.o.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.o.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.1.self_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.context_attn_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.context_attn_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.norm_k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.norm_q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.o.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.o.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.cross_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.ffn.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "action_backbone.blocks.2.ffn.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.ffn.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.ffn.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      64
+    ]
+  },
+  "action_backbone.blocks.2.modulation": {
+    "dtype": "torch.float32",
+    "shape": [
+      1,
+      6,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.norm_k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.norm_q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.o.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.o.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.blocks.2.self_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.text_embedding.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.text_embedding.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.text_embedding.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.text_embedding.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.time_embedding.mlp.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.time_embedding.mlp.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      256
+    ]
+  },
+  "action_backbone.time_embedding.mlp.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "action_backbone.time_embedding.mlp.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "action_backbone.time_projection.proj.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      192
+    ]
+  },
+  "action_backbone.time_projection.proj.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      192,
+      32
+    ]
+  },
+  "proprio_encoder.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "proprio_encoder.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      7
+    ]
+  },
+  "touch_v2.blocks.0.action_gate": {
+    "dtype": "torch.float32",
+    "shape": []
+  },
+  "touch_v2.blocks.0.action_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.action_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.action_read.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.action_read.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.action_read.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.action_read.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.0.ffn.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "touch_v2.blocks.0.ffn.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.ffn.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.ffn.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      64
+    ]
+  },
+  "touch_v2.blocks.0.modulation.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "touch_v2.blocks.0.modulation.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.read_va.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.self_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.video_gate": {
+    "dtype": "torch.float32",
+    "shape": []
+  },
+  "touch_v2.blocks.0.video_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.video_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.video_read.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.video_read.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.video_read.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.video_read.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.0.write_action.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_action.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_action.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.write_action.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_action.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_action.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.0.write_action.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_action.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_video.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_video.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_video.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.0.write_video.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_video.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_video.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.0.write_video.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.0.write_video.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.action_gate": {
+    "dtype": "torch.float32",
+    "shape": []
+  },
+  "touch_v2.blocks.1.action_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.action_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.action_read.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.action_read.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.action_read.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.action_read.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.1.ffn.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "touch_v2.blocks.1.ffn.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.ffn.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.ffn.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      64
+    ]
+  },
+  "touch_v2.blocks.1.modulation.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "touch_v2.blocks.1.modulation.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.read_va.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.self_attn.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.video_gate": {
+    "dtype": "torch.float32",
+    "shape": []
+  },
+  "touch_v2.blocks.1.video_norm.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.video_norm.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.video_read.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.video_read.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.video_read.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.video_read.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.1.write_action.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_action.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_action.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.write_action.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_action.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_action.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.1.write_action.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_action.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_video.k.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_video.k.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_video.out.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "touch_v2.blocks.1.write_video.out.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_video.q.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_video.q.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      32
+    ]
+  },
+  "touch_v2.blocks.1.write_video.v.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.blocks.1.write_video.v.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.linear1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      64
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.linear1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      64,
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.linear2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.linear2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      64
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.norm1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.norm1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.norm2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.norm2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.self_attn.in_proj_bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      48
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.self_attn.in_proj_weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      48,
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.self_attn.out_proj.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.history_encoder.layers.0.self_attn.out_proj.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.input_projection.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.input_projection.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.input_projection.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.input_projection.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.output.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.output.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.output.1.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.output.1.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.position_projection.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.position_projection.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      3
+    ]
+  },
+  "touch_v2.position_projection.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.position_projection.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.region_embedding.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      67,
+      16
+    ]
+  },
+  "touch_v2.sensor_embedding.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      2,
+      16
+    ]
+  },
+  "touch_v2.spatial_projection.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.time_mlp.0.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.time_mlp.0.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "touch_v2.time_mlp.2.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      16
+    ]
+  },
+  "touch_v2.time_mlp.2.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "video_backbone.dit.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      32
+    ]
+  },
+  "video_backbone.dit.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      32,
+      32
+    ]
+  },
+  "video_backbone.text_encoder.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      4
+    ]
+  },
+  "video_backbone.text_encoder.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      4,
+      4
+    ]
+  },
+  "video_backbone.vae.bias": {
+    "dtype": "torch.float32",
+    "shape": [
+      4
+    ]
+  },
+  "video_backbone.vae.weight": {
+    "dtype": "torch.float32",
+    "shape": [
+      4,
+      4
+    ]
+  }
+}
