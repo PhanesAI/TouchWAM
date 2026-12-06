@@ -1,6 +1,6 @@
 # HandsOn Evaluation
 
-Two-process closed-loop evaluation connecting TouchWAM (`benchmarks/handson/serve.py` in the `touchwam` environment) and the official [HandsOn](https://github.com/TsinghuaC3I/HandsOn) simulator suite (Isaac Sim 5.1 / Isaac Lab 2.3.2) over local HTTP (`handson-eval-v1`).
+This two-process closed-loop evaluation connects TouchWAM (`benchmarks/handson/serve.py` in the `touchwam` environment) to the official [HandsOn](https://github.com/TsinghuaC3I/HandsOn) simulator suite (Isaac Sim 5.1 / Isaac Lab 2.3.2) over local HTTP (`handson-eval-v1`).
 
 ## Prerequisites
 
