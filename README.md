@@ -130,6 +130,13 @@ Dependencies are pinned to compatible ranges. A tested combination is Python 3.1
 | [`TouchWAM-HandsOn`](https://huggingface.co/PHANES-AI/TouchWAM-HandsOn) | HandsOn multi-task checkpoint | `normalization_sources.json` + `normalization/<hash>/normalization_stats.json` |
 | [`TouchWAM-UniVTAC/<task>`](https://huggingface.co/PHANES-AI/TouchWAM-UniVTAC) | 8 per-task UniVTAC visuotactile checkpoints | `normalization_stats.json` per task |
 
+### Companion Model: TouchAnything v2
+
+**TouchAnything v2** is our companion video-to-hand tactile contact and relative intensity predictor on the MANO palmar surface (404 vertices, DINOv3 ViT-B/16 + geodesic surface decoder, 334 MB FP32, zero MANO mesh buffers), used to lift RGB manipulation videos into dense hand-contact annotations:
+
+- **GitHub Code**: [`PhanesAI/TouchAnything_v2`](https://github.com/PhanesAI/TouchAnything_v2)
+- **Hugging Face Weights**: [TouchAnything v2 Collection](https://huggingface.co/collections/PHANES-AI/touchanything-v2-6b17ed130cc3ba9e202b8e1a)
+
 ### Released Pretraining Datasets — 10 Public Subsets, 1,106 Hours ([TouchWAM Datasets Collection](https://huggingface.co/collections/PHANES-AI/touchwam-datasets-6b14d259033bd05fdde3c6ca))
 
 Each published dataset directory (`TouchWAM-<Name>/`) follows a uniform layout (`core/`, `annotations/`, `specs/`), retains its upstream license and attribution in its dataset card, and can be opened directly via `load_published_dataset`:
