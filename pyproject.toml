@@ -50,6 +50,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://touchwam.phanes-ai.com/"
 Repository = "https://github.com/PhanesAI/TouchWAM"
+Paper = "https://arxiv.org/abs/2612.09653"
 
 [project.optional-dependencies]
 dev = [

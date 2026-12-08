@@ -43,7 +43,11 @@ authors:
 preferred-citation:
   type: article
   title: "TouchWAM: Unification Unlocks Scale for Tactile Dexterous World Action Models"
+  journal: "arXiv preprint arXiv:2612.09653"
   year: 2026
+  identifiers:
+    - type: url
+      value: "https://arxiv.org/abs/2612.09653"
   authors:
     - family-names: "Zhou"
       given-names: "Jianyi"

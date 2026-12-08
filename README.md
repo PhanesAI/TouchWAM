@@ -3,7 +3,7 @@
 <p align="center"><strong>Unification Unlocks Scale for Tactile Dexterous World Action Models</strong></p>
 
 <p align="center">
-  <a href="assets/TouchWAM.pdf"><img src="https://img.shields.io/badge/Paper-PDF-b31b1b.svg?logo=arxiv&logoColor=white" alt="Paper (PDF)"></a>
+  <a href="https://arxiv.org/abs/2612.09653"><img src="https://img.shields.io/badge/arXiv-2612.09653-b31b1b.svg?logo=arxiv&logoColor=white" alt="arXiv 2612.09653"></a>
   <a href="https://touchwam.phanes-ai.com/"><img src="https://img.shields.io/badge/Project%20Page-touchwam.phanes--ai.com-0A66C2.svg?logo=googlechrome&logoColor=white" alt="Project Page"></a>
   <a href="https://huggingface.co/collections/PHANES-AI/touchwam-models-6b14d2541caa2fabe363554b"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Models-TouchWAM-FFD21E.svg" alt="Hugging Face Models"></a>
   <a href="https://huggingface.co/collections/PHANES-AI/touchwam-datasets-6b14d259033bd05fdde3c6ca"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Datasets-1%2C106h-FFD21E.svg" alt="Hugging Face Datasets"></a>
@@ -345,6 +345,7 @@ If you find TouchWAM useful in your research, please cite:
              Maosheng Sun and Kai Tang and Junyu Qu and Daoxuan Zhang and
              Yujie Wei and Yongjue Cen and Xushi Wang and Weisheng Dai and
              Ziteng Gao and Kaiyu Hu and Weili Guan and Shuo Yang},
+  journal = {arXiv preprint arXiv:2612.09653},
   year    = {2026}
 }
 ```
