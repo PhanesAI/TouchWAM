@@ -356,3 +356,11 @@ If you find TouchWAM useful in your research, please cite:
   year    = {2026}
 }
 ```
+
+## Community
+
+Join the **TouchWAM** WeChat community group to discuss research, datasets, training, and deployment:
+
+<p align="center">
+  <img src="assets/repo_images/wechat_group.jpg" alt="TouchWAM WeChat Community QR Code" width="260">
+</p>
