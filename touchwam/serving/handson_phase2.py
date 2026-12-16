@@ -63,6 +63,11 @@ class HandsOnPhase2Normalizer:
         self.action = self._table(stats["eef"], (32, 58))
         self.state = self._table(stats["eef_state"], (58,))
         self.stats_sha256 = source["stats_sha256"]
+        # Scatter map of the 58 supervised slots in the 80-D head. Generation reads it to keep the 22 unused
+        # slots on the analytic noise path (BaseTouchWAMArchitecture._resolve_inactive_action_dims): training
+        # masks them out of the loss, so their predicted flow is unconstrained and must not be integrated.
+        self._dst_index = np.asarray(DST, dtype=np.int64)
+        self._unify_dim = int(UNIFY_DIM)
 
     @staticmethod
     def _table(stats, shape):

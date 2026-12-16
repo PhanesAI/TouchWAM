@@ -767,13 +767,18 @@ def contract_from_config(dl, stats: Optional[Mapping], *, model_dim: Optional[in
 
     # --- representation
     representation, pose_blocks, pose_frame, raw_hint, groups = "absolute", (), dl.get("pose_frame") or "base", None, ()
+    b2d_blocks_from_map = False
     if action_mode == EEF_BASE_DELTA["action_mode"]:
         representation, pose_blocks, raw_hint = "chunk_relative", EEF_BASE_DELTA["pose_blocks"], EEF_BASE_DELTA["raw_dim"]
         groups = eef_base_delta_groups()
         if dl.get("rotation", "base_left_mul") != "base_left_mul" or dl.get("anchor", "chunk_start") != "chunk_start":
             raise ValueError("eef_base_delta checkpoints use anchor=chunk_start, rotation=base_left_mul")
     elif dataset_type == BENCH2DEX_PHASE2["dataset_type"] and dl.get("action_space") == "relative":
+        # Raw layout [L_pose 9, L_hand kL, R_pose 9, R_hand kR]: 58-D with (0, 29) only for Sharpa (20 + 20
+        # joints). With a unify map the width and the right pose block come from it (below).
         representation, pose_blocks, raw_hint = "chunk_relative", BENCH2DEX_PHASE2["pose_blocks"], BENCH2DEX_PHASE2["raw_dim"]
+        if dl.get("unify_action_map") is not None:
+            raw_hint, b2d_blocks_from_map = None, True
     elif dl.get("action_representation") in ("chunk_relative", "relative"):
         representation = "chunk_relative"
         pose_blocks = tuple(int(b) for b in (dl.get("pose_blocks") or ()))
@@ -841,6 +846,17 @@ def contract_from_config(dl, stats: Optional[Mapping], *, model_dim: Optional[in
         s_slots = a_slots
     if raw_hint is not None and len(a_slots) != raw_hint:
         raise ValueError(f"{action_mode} expects a {raw_hint}-D raw action, the unify map gives {len(a_slots)}")
+    if b2d_blocks_from_map:
+        # The raw positions of the two wrist poses (unified slots 0-8 and 34-42).
+        blocks = []
+        for slot in (0, 34):
+            if slot not in a_slots:
+                raise ValueError(f"Bench2Dex relative unify map has no wrist pose at slot {slot}")
+            b = a_slots.index(slot)
+            if tuple(a_slots[b:b + 9]) != tuple(range(slot, slot + 9)):
+                raise ValueError(f"Bench2Dex relative unify map does not hold the wrist pose {slot}-{slot + 8} in order")
+            blocks.append(b)
+        pose_blocks = tuple(blocks)
 
     # --- active masks (unified_valid_slots from phase-2 exports; otherwise the mapped slots)
     valid_slots = dl.get("unified_valid_slots") or {}

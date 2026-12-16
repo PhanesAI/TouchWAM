@@ -412,11 +412,20 @@ class AsyncInferenceExecutor:
         contract = getattr(self.engine, "action_contract", None)
         if not isinstance(contract, ActionContract):
             raise ValueError("real-time chunking needs an engine with an action contract")
+        repr_contract = getattr(getattr(self.engine, "architecture", None), "repr_contract", None) or {}
+        if not contract.is_relative and repr_contract.get("action_space") == "chunk_relative":
+            # The checkpoint predicts chunk-relative targets but its contract describes them as absolute
+            # (e.g. DexJoCo phase 2, action_space=relative): the executed prefix would be fed back without
+            # re-anchoring and clipped with the wrong table. Refuse instead of conditioning on wrong values.
+            raise ValueError("real-time chunking needs a chunk_relative action contract for this checkpoint; "
+                             "its contract is absolute while it predicts chunk-relative actions")
         observation = conditions.get("observation") or {}
         state = conditions.get("proprio")
         if state is None:
             state = observation.get("state")
-        state_valid = conditions.get("state_valid", observation.get("state_valid"))
+        from touchwam.serving.engine import deploy_state_valid
+
+        state_valid = deploy_state_valid(conditions)
         anchor = None
         if contract.is_relative:
             if state is None:

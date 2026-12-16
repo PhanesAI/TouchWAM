@@ -401,6 +401,11 @@ class MultiEefBaseDeltaDataset(MultiPhase2EefDataset):
             payload = group_payload(raw, name)
             cfg = dict(resolved, normalize_mode="quantile", normalization_layout="unified_80_stepwise",
                        anchor="chunk_start", rotation="base_left_mul", statistics_group=name)
+            valid = group_valid_slots(raw, name)
+            if valid is not None:
+                if not b0._use_state:   # state: false -- the reader feeds no proprio for this source
+                    valid["eef_state"] = []
+                cfg["unified_valid_slots"] = valid
             out[f"group_{re.sub(r'[^A-Za-z0-9_.@-]+', '_', name)}"] = dict(
                 config=cfg, training_modality=self.training_modality, stats_path=None, stats_payload=payload)
         return out
@@ -425,9 +430,27 @@ def group_payload(raw: dict, group: str, model_dim: int = 80) -> dict:
     return payload
 
 
+def group_valid_slots(raw: dict, group: str) -> Optional[dict]:
+    """``{eef, eef_state}`` slots with at least one valid value in the group's legal spans, or ``None``.
+
+    The counts are taken on the statistics subsample, so a slot measured in a tiny share of a group could read 0.
+    A slot the group never measures (no gripper on a dexterous hand, the absent arm of a single-arm robot)
+    is always a masked zero in training; the serving contract reads these slots (``unified_valid_slots``)
+    to keep such a slot out of the proprio and on the noise path of the action head, whatever a client
+    puts there.
+    """
+    g = raw["groups"][group]
+    if "state_valid_per_dim" not in g or "action_valid_per_dim" not in g:
+        return None
+    return {"eef": [i for i, n in enumerate(g["action_valid_per_dim"]) if int(n) > 0],
+            "eef_state": [i for i, n in enumerate(g["state_valid_per_dim"]) if int(n) > 0]}
+
+
 def action_contract_from_stats(raw: dict, group: str, *, model_dim: int = 80, source: Optional[str] = None):
     """The deployment :class:`~touchwam.serving.contract.ActionContract` of one statistics group of a snapshot's
     ``eef_base_delta_stats_v1`` statistics (``stats.json``), identical to what a checkpoint of this group serves.
+    Checkpoints exported before the group's measured slots were recorded (no ``unified_valid_slots`` in their
+    config) serve every mapped slot as active, so their ``contract_sha`` differs from this one.
     ``contract.save(path)`` writes the ``action_contract.json`` payload."""
     from touchwam.serving.contract import contract_from_config
 
@@ -437,6 +460,9 @@ def action_contract_from_stats(raw: dict, group: str, *, model_dim: int = 80, so
         raise DataContractError(f"statistics group {group!r} not in {sorted(raw['groups'])}")
     cfg = dict(action_mode=ACTION_MODE, normalize_mode="quantile", normalization_layout="unified_80_stepwise",
                unify_action=True, anchor="chunk_start", rotation="base_left_mul", statistics_group=group)
+    valid = group_valid_slots(raw, group)
+    if valid is not None:
+        cfg["unified_valid_slots"] = valid
     return contract_from_config(cfg, group_payload(raw, group, model_dim), model_dim=model_dim,
                                 horizon=int(raw["steps"]), source=source)
 

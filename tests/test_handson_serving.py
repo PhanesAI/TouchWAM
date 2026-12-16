@@ -98,6 +98,15 @@ def test_handson_normalizer_and_model_loader_dispatch(tmp_path: Path):
     assert resolve_action_contract(cfg, str(tmp_path), str(tmp_path), model_dim=80) is None
     norm = _build_normalizer(cfg, str(tmp_path))
     assert isinstance(norm, HandsOnPhase2Normalizer)
+    # Generation pins the 22 unsupervised slots of the 80-D head on the noise path (training masks them out).
+    import torch
+    from types import SimpleNamespace
+    from touchwam.models.architectures.base import BaseTouchWAMArchitecture
+
+    inactive = BaseTouchWAMArchitecture._resolve_inactive_action_dims(
+        SimpleNamespace(normalizer=norm, action_dim=80), None, torch.device("cpu"))
+    assert inactive is not None and int(inactive.sum()) == 80 - len(DST) == 22
+    assert not inactive[torch.as_tensor(DST)].any()
     assert norm.stats_sha256 == stats_sha
 
     raw_state = np.linspace(-0.5, 0.5, 58, dtype=np.float32)

@@ -303,6 +303,12 @@ def evaluate_task(
                 resp = client.predict_once(payload)
                 infer_times.append(time.monotonic() - t_req)
 
+                served = resp.get("action_space")
+                expected = "chunk_relative" if action_space == "relative" else "absolute"
+                if served is not None and served != expected:
+                    # Composing absolute targets (or executing deltas as poses) would run silently.
+                    raise RuntimeError(f"--action-space {action_space} expects {expected} actions, "
+                                       f"the server returns {served}")
                 raw_actions = np.asarray(resp.get("actions") or [resp["action"]], dtype=np.float64)
                 if raw_actions.ndim == 1:
                     raw_actions = raw_actions[None, :]

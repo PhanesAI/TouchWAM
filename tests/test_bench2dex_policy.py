@@ -174,7 +174,8 @@ def test_touchwam_requires_its_tactile_service_and_streams_live_history(kin, tmp
     from touchwam.tactile.bench2dex_online import NORMALIZATION, REGIONS, SITES, unpack_observation
 
     contract = dict(schema="tactile_regions_v1", model_version=TOUCHWAM_VERSION, codec="tactile_intensity_v1",
-                    history=4, fps=20, future_stride=2, future_frames=8, map_size=32,
+                    history=4, fps=20, future_stride=4, future_frames=8, map_size=32, prediction="latent",
+                    future_clock="dataset",
                     region_names=list(REGIONS), sensor_names=["bench2dex_sim"],
                     observation_encoder=dict(kind="unified_tactile_v1", image_size=224,
                                              sensors=[dict(name="SharpaWave")]))
@@ -288,7 +289,8 @@ def test_tactile_is_sampled_only_for_the_frames_a_request_sends(kin, tmp_path):
     from touchwam.tactile.bench2dex_online import NORMALIZATION, REGIONS, SITES
 
     contract = dict(schema="tactile_regions_v1", model_version=TOUCHWAM_VERSION, codec="tactile_intensity_v1",
-                    history=4, fps=20, future_stride=2, future_frames=8, map_size=32,
+                    history=4, fps=20, future_stride=4, future_frames=8, map_size=32, prediction="latent",
+                    future_clock="dataset",
                     region_names=list(REGIONS), sensor_names=["bench2dex_sim"],
                     observation_encoder=dict(kind="unified_tactile_v1", image_size=224,
                                              sensors=[dict(name="SharpaWave")]))

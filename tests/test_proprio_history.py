@@ -89,13 +89,19 @@ def test_client_sends_the_clamped_history():
     from benchmarks.bench2dex.policy import TouchWAMPolicy
 
     pol = TouchWAMPolicy.__new__(TouchWAMPolicy)
+    pol.joint_sign = np.ones(2)                                          # release exports: no flipped joints
     pol.proprio_history = (3, 2)
     pol._states = [np.array([float(t), 10.0 + t]) for t in range(5)]   # steps 0..4, step 4 = now
     rows = np.asarray(pol._payload_state(pol._states[-1])).reshape(4, 2)
     assert rows[:, 0].tolist() == [4.0, 2.0, 0.0, 0.0]                    # lags 2, 4, 6 -> steps 2, 0, 0 (clamped)
     assert rows[:, 1].tolist() == [14.0, 12.0, 10.0, 10.0]
     pol.proprio_history = None
+    pol.joint_sign = np.ones(2)
     assert pol._payload_state(np.array([1.0, 2.0])) == [1.0, 2.0]
+    pol.joint_sign = np.array([1.0, -1.0])                               # every row in the model's joint signs
+    pol.proprio_history = (3, 2)
+    rows = np.asarray(pol._payload_state(pol._states[-1])).reshape(4, 2)
+    assert rows[:, 1].tolist() == [-14.0, -12.0, -10.0, -10.0]
 
 
 def test_optimizer_groups_put_the_history_encoder_with_the_proprio_token():
@@ -135,11 +141,30 @@ def test_history_encoder_gets_its_own_learning_rate_and_is_active_with_actions()
 
 def test_engine_normalizes_every_history_row_and_anchors_on_the_current_row():
     """Deploy: the flat 1 + lags rows from the client are split, each row goes through the action contract."""
-    import inspect
+    from tests.test_serving_relative_rtc import make_engine, states
+    from touchwam.data import eef_base_delta as E
 
-    from touchwam.serving.engine import JointInferenceEngine
-
-    src = inspect.getsource(JointInferenceEngine)
-    assert "proprio_history_spec" in src
-    assert "contract.to_model_proprio(row, state_valid)[0] for row in state" in src
-    assert "contract.anchor_from_state(state[0], state_valid)" in src
+    rng = np.random.default_rng(0)
+    dp, dev = rng.normal(size=(2000, 32, 6)) * 0.03, np.abs(rng.normal(size=(2000, 32, 2))) * 0.02
+    st, ac = rng.normal(size=(3000, 68)), rng.normal(size=(3000, 68))
+    st[:, E.GRIPS] = ac[:, E.GRIPS] = rng.uniform(0, 1, size=(3000, 2))
+    contract = E.action_contract_from_stats(
+        {"schema": E.SCHEMA, "steps": 32, "groups": {"g@20": E.finish_group(dp, dev, st, ac, 32)}}, "g@20")
+    engine, arch = make_engine(contract)
+    arch.proprio_history_spec = {"lags": 1}
+    now, before = states(2)
+    result = engine.generate({"observation": {"state": np.concatenate([now, before])}, "prompt": "pick"})
+    fed = arch.calls[0]["proprio"]
+    assert fed.shape == (2, contract.model_dim)
+    np.testing.assert_array_equal(fed[0], contract.to_model_proprio(now)[0])
+    np.testing.assert_array_equal(fed[1], contract.to_model_proprio(before)[0])
+    np.testing.assert_array_equal(result["anchor_raw"], now)
+    # A per-sent-value validity masks each row on its own; the anchor uses the current row's validity.
+    mask = np.ones(2 * 68, bool)
+    mask[68 + 10:68 + 30] = False                 # hand joints of the older row only
+    engine.generate({"observation": {"state": np.concatenate([now, before]), "state_mask": mask.tolist()},
+                     "prompt": "pick"})
+    fed = arch.calls[1]["proprio"]
+    np.testing.assert_array_equal(fed[0], contract.to_model_proprio(now)[0])
+    np.testing.assert_array_equal(fed[1], contract.to_model_proprio(before, mask[68:])[0])
+    assert not np.array_equal(fed[1], contract.to_model_proprio(before)[0])

@@ -263,6 +263,14 @@ class TouchWAMPolicy:
         self.action_space = metadata.get("action_space", "absolute")
         if self.action_space not in ("relative", "absolute"):
             raise ValueError(f"Unknown action_space in the export: {self.action_space}")
+        # Named hand slots: the model sees every hand joint multiplied by its sign (its own inverse), as the
+        # training reader signs them (touchwam/data/bench2dex_phase2.py Layout.signed). The proprio sent and the
+        # actions received are multiplied by it; released checkpoints carry no sign (all +1).
+        self.joint_sign = np.asarray(metadata.get("raw_joint_sign") or np.ones(self.kinematics.raw_dim), np.float64)
+        if self.joint_sign.shape != (self.kinematics.raw_dim,) or not np.isin(self.joint_sign, (-1.0, 1.0)).all():
+            raise ValueError("raw_joint_sign must be +1/-1 per raw dimension")
+        if (self.joint_sign[[b + i for b in self.kinematics.offsets for i in range(9)]] != 1).any():
+            raise ValueError("raw_joint_sign may only flip hand joints")
         # Proprio history (export metadata proprio_history): every request also carries the states
         # k * stride_rows control steps earlier (k = 1..lags), clamped to the first state of the episode, as in
         # training (rows t0 - k * stride clamped to the segment start).
@@ -404,11 +412,11 @@ class TouchWAMPolicy:
     def _payload_state(self, state):
         """Raw proprio of a request in the model's joint signs: one row, or 1 + lags rows with a history."""
         if self.proprio_history is None:
-            return np.asarray(state).tolist()
+            return (np.asarray(state, np.float64) * self.joint_sign).tolist()
         lags, stride = self.proprio_history
         past = self._states
         rows = [np.asarray(state, np.float64)] + [past[max(len(past) - 1 - k * stride, 0)] for k in range(1, lags + 1)]
-        return np.stack(rows).reshape(-1).tolist()
+        return (np.stack(rows) * self.joint_sign).reshape(-1).tolist()
 
     def reset_model(self, seed=None):
         self._states = []
@@ -469,7 +477,7 @@ class TouchWAMPolicy:
                 self.request_seconds.append(round(time.monotonic() - started, 3))
                 # A server from before chunk responses ignores take_chunk and answers one action;
                 # that is a chunk of one, so every step sends an observation as it always did.
-                actions = np.asarray(response.get("actions") or [response["action"]], dtype=np.float64)
+                actions = np.asarray(response.get("actions") or [response["action"]], dtype=np.float64) * self.joint_sign
                 if self.client_composes:
                     from touchwam.geometry import compose
                     actions = compose(actions, state, self.kinematics.offsets)
@@ -479,7 +487,7 @@ class TouchWAMPolicy:
                 started = time.monotonic()
                 response = self.client.predict_once(payload)
                 self.request_seconds.append(round(time.monotonic() - started, 3))
-                action = np.asarray(response["action"], dtype=np.float64)
+                action = np.asarray(response["action"], dtype=np.float64) * self.joint_sign
         target = self.kinematics.joint_action(action, q, names)
         if self.t == 0:
             LOG.info(

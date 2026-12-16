@@ -27,6 +27,27 @@ logger = logging.getLogger(__name__)
 DEFAULT_PROMPT_EMBED_CACHE_MAXSIZE = 32
 
 
+def deploy_state_valid(conditions: dict):
+    """Per-dim validity of the raw deploy state, from either wire field; ``None`` = every finite dim is valid.
+
+    Wire-v2 clients send ``state_valid``; older clients (the DexJoCo client marks the absent left arm of
+    single-arm tasks this way) send ``state_mask`` (forwarded by the policy as ``proprio_mask``). Both mean
+    the same thing and both serving paths (action contract and legacy normalizer) must honour either one:
+    an invalid dim is fed as a masked zero, as the training readers feed it. Disagreeing fields are refused.
+    """
+    import numpy as np
+
+    observation = conditions.get("observation")
+    observation = observation if isinstance(observation, dict) else {}
+    valid = next((v for v in (conditions.get("state_valid"), observation.get("state_valid")) if v is not None), None)
+    mask = next((v for v in (conditions.get("proprio_mask"), observation.get("state_mask")) if v is not None), None)
+    if valid is not None and mask is not None:
+        a, b = np.asarray(valid, dtype=bool).reshape(-1), np.asarray(mask, dtype=bool).reshape(-1)
+        if a.shape != b.shape or not np.array_equal(a, b):
+            raise ValueError("state_valid and state_mask disagree; send one per-dim state validity")
+    return valid if valid is not None else mask
+
+
 class BaseInferenceEngine(ABC):
     """Inference engine base class.
 
@@ -391,9 +412,7 @@ class JointInferenceEngine(BaseInferenceEngine):
         if state is None:
             observation = conditions.get("observation") or {}
             state = observation.get("state") if isinstance(observation, dict) else None
-        state_valid = conditions.get("state_valid")
-        if state_valid is None and isinstance(conditions.get("observation"), dict):
-            state_valid = conditions["observation"].get("state_valid")
+        state_valid = deploy_state_valid(conditions)
         proprio = state
         anchor_raw = None
         history = getattr(self.architecture, "proprio_history_spec", None)
@@ -404,22 +423,30 @@ class JointInferenceEngine(BaseInferenceEngine):
             if flat.size % (1 + history["lags"]):
                 raise ValueError(f"proprio history needs {1 + history['lags']} state rows, got {flat.size} values")
             state = proprio = flat.reshape(1 + history["lags"], -1)
+            if state_valid is not None:
+                # One validity per state dim (applied to every row) or one per sent value (rows flattened).
+                sv = np.asarray(state_valid, dtype=bool).reshape(-1)
+                if sv.size == state.size:
+                    state_valid = sv.reshape(state.shape)
+                elif sv.size == state.shape[1]:
+                    state_valid = np.broadcast_to(sv, state.shape)
+                else:
+                    raise ValueError(f"state validity has {sv.size} entries for {state.shape[0]} rows of "
+                                     f"{state.shape[1]} state dims")
         if contract is not None:
             if state is not None and history:
-                proprio = torch.from_numpy(np.stack([contract.to_model_proprio(row, state_valid)[0] for row in state]))
-                anchor_raw = contract.anchor_from_state(state[0], state_valid)
+                rows_valid = [None] * len(state) if state_valid is None else list(state_valid)
+                proprio = torch.from_numpy(np.stack([contract.to_model_proprio(row, v)[0]
+                                                     for row, v in zip(state, rows_valid)]))
+                anchor_raw = contract.anchor_from_state(state[0], rows_valid[0])
             elif state is not None:
                 proprio = torch.from_numpy(contract.to_model_proprio(state, state_valid)[0])
                 anchor_raw = contract.anchor_from_state(state, state_valid)
             elif contract.is_relative:
                 raise ValueError("this checkpoint predicts chunk-relative actions; send the robot state (the anchor)")
         elif proprio is not None:
-            state_mask = conditions.get("proprio_mask")
-            if state_mask is None:
-                observation = conditions.get("observation") or {}
-                state_mask = observation.get("state_mask") if isinstance(observation, dict) else None
-            if state_mask is not None:
-                proprio = self.architecture.normalize_deploy_proprio(proprio, state_mask=state_mask)
+            if state_valid is not None:
+                proprio = self.architecture.normalize_deploy_proprio(proprio, state_mask=state_valid)
             else:
                 proprio = self.architecture.normalize_deploy_proprio(proprio)
 
