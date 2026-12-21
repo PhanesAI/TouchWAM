@@ -337,7 +337,7 @@ Commercial use requires separate permission from the relevant rights holders.
 
 Third-party components retain their original licenses.
 
-- `touchwam/third_party/wan/` is adapted from [Wan2.2](https://github.com/Wan-Video/Wan2.2) and [DiffSynth-Studio](https://github.com/modelscope/DiffSynth-Studio) (Apache License 2.0; see [`LICENSE`](touchwam/third_party/wan/license/LICENSE) and [`NOTICE`](touchwam/third_party/wan/license/NOTICE)).
+- `touchwam/third_party/wan/` is adapted from [Wan2.2](https://github.com/Wan-Video/Wan2.2) and [DiffSynth-Studio](https://github.com/modelscope/DiffSynth-Studio) (see the upstream [`LICENSE`](touchwam/third_party/wan/license/LICENSE) and [`NOTICE`](touchwam/third_party/wan/license/NOTICE)).
 - `benchmarks/bench2dex/patches/` contains excerpts of [Bench2Dex](https://github.com/Bench2Dex/Bench2Dex) (MIT License; see [`LICENSE-Bench2Dex`](benchmarks/bench2dex/patches/LICENSE-Bench2Dex)).
 
 External simulation suites (Bench2Dex, DexJoCo, UniVTAC, HandsOn) and external datasets are installed separately and remain governed by their respective upstream licenses.
