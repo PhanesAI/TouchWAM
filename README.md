@@ -331,9 +331,9 @@ make lint
 
 ## License
 
-Unless otherwise noted, the original TouchWAM code and documentation in this repository are licensed under the [Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0)](LICENSE).
+The original TouchWAM code, [model weights](https://huggingface.co/collections/PHANES-AI/touchwam-models-6b14d2541caa2fabe363554b), and documentation are licensed under **CC BY-NC 4.0**. See [LICENSE](LICENSE) for details.
 
-You may share and adapt this material for noncommercial purposes. When sharing it, credit the TouchWAM contributors, link to the [license](https://creativecommons.org/licenses/by-nc/4.0/), and indicate any changes. For commercial use, obtain separate permission from the relevant rights holders.
+Commercial use requires separate permission from the relevant rights holders.
 
 Third-party components retain their original licenses.
 
