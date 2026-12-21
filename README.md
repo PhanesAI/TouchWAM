@@ -8,7 +8,7 @@
   <a href="https://huggingface.co/collections/PHANES-AI/touchwam-models-6b14d2541caa2fabe363554b"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Models-TouchWAM-FFD21E.svg" alt="Hugging Face Models"></a>
   <a href="https://huggingface.co/collections/PHANES-AI/touchwam-datasets-6b14d259033bd05fdde3c6ca"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Datasets-1%2C106h-FFD21E.svg" alt="Hugging Face Datasets"></a>
   <br>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue.svg" alt="License: CC BY-NC 4.0"></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/PyTorch-2.7%2B-EE4C2C.svg?logo=pytorch&logoColor=white" alt="PyTorch 2.7+">
 </p>
@@ -331,7 +331,11 @@ make lint
 
 ## License
 
-TouchWAM is released under the [Apache License 2.0](LICENSE). Third-party components keep their own licenses next to the code:
+Unless otherwise noted, the original TouchWAM code and documentation in this repository are licensed under the [Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0)](LICENSE).
+
+You may share and adapt this material for noncommercial purposes. When sharing it, credit the TouchWAM contributors, link to the [license](https://creativecommons.org/licenses/by-nc/4.0/), and indicate any changes. For commercial use, obtain separate permission from the relevant rights holders.
+
+Third-party components retain their original licenses.
 
 - `touchwam/third_party/wan/` is adapted from [Wan2.2](https://github.com/Wan-Video/Wan2.2) and [DiffSynth-Studio](https://github.com/modelscope/DiffSynth-Studio) (Apache License 2.0; see [`LICENSE`](touchwam/third_party/wan/license/LICENSE) and [`NOTICE`](touchwam/third_party/wan/license/NOTICE)).
 - `benchmarks/bench2dex/patches/` contains excerpts of [Bench2Dex](https://github.com/Bench2Dex/Bench2Dex) (MIT License; see [`LICENSE-Bench2Dex`](benchmarks/bench2dex/patches/LICENSE-Bench2Dex)).
